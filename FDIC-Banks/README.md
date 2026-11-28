@@ -137,8 +137,7 @@ no acquirer and are excluded.
 
 The phonetic analyzers drop the words below (`institution_word_stop` in
 `configuration/institutions/index-settings.json`), so two unrelated banks do not
-score as alike because both are a "First National Bank". It replaces the
-trucking-company list that the file started from. Measured 2026-11-26 as the
+score as alike because both are a "First National Bank". Measured 2026-11-26 as the
 share of the 27,838 `NAME` values containing each word (a word counted once per
 name):
 
@@ -191,13 +190,11 @@ no `ignore_values` or `max_shared_records` entry is needed.
 **Neither sweep uses the website.** Only 4 of the 23,634 inactive banks have
 one (FDIC keeps websites for active banks), and the signal is evaluable only
 when both sides have a value, so it could never score a pair whose predecessor
-is a closed bank. No pair in either first run carried it. Tuning removed it
-from both sweeps' signals and seeds, and the pair ids were identical before and
-after (`bank-reappearance` 12,851 and `bank-absorption` 143,172, compared with
-`scripts/compare_pair_ids.py`). Left in, its weight (about a quarter of the
-total) read as the second-heaviest evidence in a config where it contributed
-nothing. `WEB_DOMAIN` stays loaded for a sweep whose predecessors include active
-banks.
+is a closed bank. Removing it from both sweeps' signals and seeds left the pair
+ids identical (R2 and A2 in the tuning log). Left in, its weight (about a
+quarter of the total) read as the second-heaviest evidence in a config where it
+contributed nothing. `WEB_DOMAIN` stays loaded for a sweep whose predecessors
+include active banks.
 
 ## Sweeps
 
@@ -226,20 +223,11 @@ shortest value has seven digits, so the entry is only a guard). `max_shared_reco
 is not set for `RSSDHCR`: it applies to signal fields only, and `RSSDHCR` is read
 by a declared rule, not a signal.
 
-First run, 2026-11-26, starting weights copied from `chameleon-detection` and
-renormalized over the signals present, before tuning (the tuned figures are in
-the next section):
-
-| Step                | Pairs   | `truth_links` | `truth_retrieved` | `truth_emitted` | Undated predecessors skipped | Truncated candidate sets |
-| ------------------- | ------- | ------------- | ----------------- | --------------- | ---------------------------- | ------------------------ |
-| `bank-reappearance` | 14,911  | 22,692        | 927               | 922             | 22                           | 0                        |
-| `bank-absorption`   | 151,938 | 22,692        | 4,353             | 2,597           | 22                           | 1,056                    |
-
-`truth_links` is every non-`0` `NEWCERT` that a searched predecessor names,
-including targets missing from the index, and counts the same in both sweeps;
-each sweep can only retrieve the ones inside its own window, so these are not
-recall figures. Absorption hit the `max_candidates` ceiling on 1,056 of
-its 23,634 predecessors. Neither run reported a lookup, scoring or index error.
+In each pair index's `_meta.declared_accounting`, `truth_links` is every
+non-`0` `NEWCERT` that a searched predecessor names, including targets missing
+from the index, and counts the same (22,692) in both sweeps; each sweep can only
+retrieve the ones inside its own window, so these are not recall figures. Both
+sweeps skip the 22 undated predecessors.
 
 ## Measured against FDIC's recorded successions
 
@@ -256,13 +244,11 @@ shows is not quite so.
 
 The valley rule wants the gap between a reappearance mode near the shutdown and
 an absorption mode years before it. Tune-half `NEWCERT` links with both dates
-(11,519), binned by successor `ESTYMD` minus predecessor `ENDEFYMD`. The
-`--gaps` bins of `measure_declared_links.py` are too coarse for this, so the
-table was computed directly from `institutions-000001`: every document with
-`INACTIVE` 1 and `split_half(CERT) == "tune"` (`matching/declared.py`), whose
-`NEWCERT` is not `0` and names a `CERT` in the index, and where both dates are
-present. Each bin includes its lower bound and excludes its upper bound in whole
-days; the rows sum to the `--gaps` totals (133 at -180 to -1, 661 at 0 to 365).
+(11,519), binned by successor `ESTYMD` minus predecessor `ENDEFYMD`, as printed
+by `.venv/bin/python scripts/measure_declared_links.py --project FDIC-Banks
+--step bank-reappearance --index bank-reappearance-pairs-000001 --half tune
+--gaps fine` (the coarse `--gaps` bins cannot show the valley). Each bin
+includes its lower bound and excludes its upper bound in whole days.
 
 | Gap (days)     | Links | Per 30 days |
 | -------------- | ----- | ----------- |
@@ -319,7 +305,7 @@ sweep.
 
 | Run | Change                                             | Pairs   | Pair ids lost / gained | Recall at 0.70 | Precision at 0.70 | Kept                                     |
 | --- | -------------------------------------------------- | ------- | ---------------------- | -------------- | ----------------- | ---------------------------------------- |
-| R0  | first run (Task 7)                                 | 14,911  |                        | 0.482          | 0.640             |                                          |
+| R0  | first run                                          | 14,911  |                        | 0.482          | 0.640             |                                          |
 | R1  | address on `STREET_LOCAL`                          | 12,851  | 2,071 / 11 vs R0       | 0.481          | 0.957             | yes: one link lost, precision +0.32      |
 | R2  | website signal and seed removed                    | 12,851  | identical to R1        | 0.481          | 0.957             | yes: no effect                           |
 | R3  | temporal weight 0.0676 to 0.25                     | 16,523  | 1,154 / 4,826 vs R2    | 0.509          | 0.912             | no: precision fell                       |
@@ -327,7 +313,7 @@ sweep.
 | R5  | same-town rarity signal on `LOCALITY`, weight 0.15 | 7,037   | 3,480 / 61 vs R4       | 0.495          | 0.978             | no: recall fell                          |
 | R6  | `name-token` added to the seeds                    | 83,072  | 450 / 73,066 vs R4     | 0.540          | 0.927             | no: precision fell                       |
 | RF  | R4 with weights renormalized                       | 10,460  | 0 / 4 vs R4            | 0.509          | 0.960             | final                                    |
-| A0  | first run (Task 7)                                 | 151,938 |                        | 0.0200         | 0.025             |                                          |
+| A0  | first run                                          | 151,938 |                        | 0.0200         | 0.025             |                                          |
 | A1  | address on `STREET_LOCAL`                          | 143,172 | 16,752 / 7,986 vs A0   | 0.0208         | 0.170             | yes                                      |
 | A2  | website signal and seed removed                    | 143,172 | identical to A1        | 0.0208         | 0.170             | yes: no effect                           |
 | A3  | same-town rarity signal on `LOCALITY`, weight 0.15 | 118,642 | 28,293 / 3,763 vs A2   | 0.0181         | 0.246             | no: recall fell                          |
@@ -363,23 +349,14 @@ What the rejected runs showed, so they need not be rerun blind:
 
 ### Report half
 
-Re-measured 2026-11-26 after the `fdic-merger-tree` rule was added to both
-sweeps. Re-measuring the report half is legitimate here: the rule comes from the
+Measured 2026-11-26 with the `fdic-merger-tree` rule in both sweeps. Adding it
+after the report half was first measured is legitimate: the rule comes from the
 spec (multi-step chains are followed transitively), not from report-half
-results, and no weight, threshold or window changed. Tags are written at sweep
-time, so both sweeps were re-run; their pair ids are identical to the runs first
-measured (10,460 and 143,206 pairs, `scripts/compare_pair_ids.py`), and recall,
-the misses and the exclusions are unchanged, because a tag never affects which
-pairs are emitted. Only `explains_by_band` and precision moved. The rule tags
-480 reappearance and 6,525 absorption pairs across both halves.
-
-| Precision, report half | before the rule | after |
-| ---------------------- | --------------- | ----- |
-| reappearance at 0.70   | 0.908           | 0.915 |
-| reappearance at 0.80   | 0.974           | 0.977 |
-| absorption at 0.70     | 0.184           | 0.203 |
-| absorption at 0.80     | 0.598           | 0.652 |
-| absorption at 0.90     | 0.870           | 0.917 |
+results, and no weight, threshold or window changed. A tag never affects which
+pairs are emitted, so pair ids (10,460 and 143,206 pairs), recall, misses and
+exclusions were unchanged; only `explains_by_band` and precision moved
+(absorption at 0.70 from 0.184 to 0.203). The rule tags 480 reappearance and
+6,525 absorption pairs across both halves.
 
 `bank-reappearance`, `.venv/bin/python scripts/measure_declared_links.py
 --project FDIC-Banks --step bank-reappearance --index
@@ -552,14 +529,12 @@ Read locally on 2026-11-26 from both halves of each pair index, after the
 | `bank-reappearance` | 12                                  | 3                                                               | 15                   |
 | `bank-absorption`   | 3                                   | 4                                                               | 23                   |
 
-The first reading, before the rule, was 11, 5 and 14 for reappearance and 3, 15
-and 12 for absorption. The rule tagged 3 of that reading's 30 reappearance pairs
-and 14 of its 30 absorption pairs `explains`: in each, both banks carry one
-`ULTCERT` (a failed bank and its bridge bank, a charter re-formed under its own
-name, banks absorbed into one tree by different routes). The second reading
-re-read all 30 in each sweep, so its columns are not the first reading's minus
-the tagged pairs. Absorption's 30th place falls inside a tie: 14 pairs score
-exactly 0.88, and the 8 of them read are those the sort returned first.
+A reading before the rule had found 3 reappearance and 14 absorption pairs in
+which both banks carry one `ULTCERT` (a failed bank and its bridge bank, a
+charter re-formed under its own name, banks absorbed into one tree by different
+routes); the rule now tags those `explains`. Absorption's 30th place falls
+inside a tie: 14 pairs score exactly 0.88, and the 8 of them read are those the
+sort returned first.
 
 - **Reappearance precision is a lower bound.** 12 of 30 is over the 5 the plan
   allowed before treating FDIC's record as complete. The shape is consistent:
@@ -570,9 +545,8 @@ exactly 0.88, and the 8 of them read are those the sort returned first.
   bank standing in for a closed one look like this. The 3 affiliate pairs are a
   same-name charter in the same town, opened within a month of FDIC recording
   the predecessor's merger into a different bank.
-- **Absorption's false matches are now mostly look-alikes.** The merger-tree
-  rule moved most of the chain pairs out of the denominator; 4 affiliate pairs
-  remain, two of them a one-day merger-vehicle charter paired with the savings
+- **Absorption's false matches are mostly look-alikes.** Of the 4 affiliate
+  pairs, two are a one-day merger-vehicle charter paired with the savings
   association at its address. Of the 23 look-alikes, 9 share a numbered street
   address in the same town and may be a building or branch passing between
   charters; they were counted as look-alikes because nothing in the record says
@@ -590,9 +564,8 @@ exactly 0.88, and the 8 of them read are those the sort returned first.
    record lacks. Without it, absorption recall cannot pass the roughly 30% of
    links that share a name word, a street or a town at all.
 2. **More `explains` rules**, config only: a shared `NEWCERT` and `NEWCERT`
-   read in reverse. The shared `ULTCERT` rule this item first named is now in
-   both sweeps (`fdic-merger-tree`). Measure the rest on the tune half first,
-   since they change both sweeps' precision denominators.
+   read in reverse. Measure them on the tune half first, since they change both
+   sweeps' precision denominators.
 3. **R6 for reappearance**, if recall matters more than run time and 0.03 of
    precision at 0.70. The candidate cost is the thing to address first.
 
@@ -600,4 +573,4 @@ Metric baselines for both steps were written from the final runs with
 `scripts/run_metrics.py --write-baseline` to
 `data/precision/baseline-bank-reappearance.json` and
 `data/precision/baseline-bank-absorption.json` (local and gitignored, like
-CMS-Providers' baseline), so `validate` no longer warns that none exist.
+CMS-Providers' baseline); `validate` warns when one is missing.
