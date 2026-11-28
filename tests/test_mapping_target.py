@@ -42,20 +42,6 @@ def test_shipped_mappings_name_the_index_the_step_creates(index_config, index_ma
     assert mapped == created
 
 
-class _Indices:
-    """Holds today's US pair index, the one the stale copy pointed at."""
-
-    def __init__(self):
-        self.calls = []
-
-    def get(self, **kwargs):
-        return {"lei-absorption-pairs-2026.11.27-000001": {}}
-
-    def put_mapping(self, index, properties):
-        self.calls.append(index)
-        return {"acknowledged": True}
-
-
 def test_a_mapping_naming_another_steps_index_is_refused(monkeypatch):
     files = {
         "index-config.json": SimpleNamespace(
@@ -72,7 +58,13 @@ def test_a_mapping_naming_another_steps_index_is_refused(monkeypatch):
         "load_from_project_file",
         lambda *a, **k: files[a[-1]],
     )
-    indices = _Indices()
+    calls = []
+    # Today's US pair index exists, as it did when the stale copy pointed at
+    # it, so without the refusal the mapping would land there and not raise.
+    indices = SimpleNamespace(
+        get=lambda **kwargs: {"lei-absorption-pairs-2026.11.27-000001": {}},
+        put_mapping=lambda **kwargs: calls.append(kwargs),
+    )
     monkeypatch.setattr(phase_index_mappings.client, "IndicesClient", lambda es: indices)
     phase = PhaseIndexMappings(
         object(),
@@ -83,4 +75,4 @@ def test_a_mapping_naming_another_steps_index_is_refused(monkeypatch):
     with pytest.raises(RuntimeError) as raised:
         phase.handle()
     assert "lei-absorption-de-pairs-{now/d}-000001" in str(raised.value)
-    assert indices.calls == []
+    assert calls == []

@@ -153,53 +153,37 @@ def test_gleif_stop_list_legal_forms_are_extracted():
     } <= _values(text, "name")
 
 
-def test_german_stop_list_legal_forms_are_extracted():
-    # One line per German legal form added to the GLEIF stop list (GLEIF-Entities
-    # README, "German stop words") that the suffix list lacked. A German name
-    # ending in one would otherwise never be extracted, so never looked up.
-    text = (
-        "QUUXWERK MBH; ZORBLAT UG; GLIMMER GBR; WEXO EG; FROBANT E.V.; "
-        "Quuxwerk Beratung mbH; Zorblat Technik UG; Glimmer Partner GbR; "
-        "Wexo Genossen eG; Frobant Verein e.V.; Plinder Werke AG"
-    )
-    assert {
-        "QUUXWERK MBH",
-        "ZORBLAT UG",
-        "GLIMMER GBR",
-        "WEXO EG",
-        "Quuxwerk Beratung mbH",
-        "Zorblat Technik UG",
-        "Glimmer Partner GbR",
-        "Wexo Genossen eG",
-        "Plinder Werke AG",
-    } <= _values(text, "name")
-    assert any(v.startswith("FROBANT E.V") for v in _values(text, "name"))
-    assert any(v.startswith("Frobant Verein e.V") for v in _values(text, "name"))
+# The German and Italian legal forms added to the GLEIF stop list (GLEIF-Entities
+# README, "German stop words" and "Italian stop words") that the suffix list
+# lacked, in upper and title case, dotted and undotted. A name ending in one
+# would otherwise never be extracted, so never looked up. Matched as a prefix
+# because the scanner may stop before a trailing dot.
+_COUNTRY_FORM_NAMES = (
+    "QUUXWERK MBH",
+    "ZORBLAT UG",
+    "GLIMMER GBR",
+    "WEXO EG",
+    "FROBANT E.V.",
+    "Quuxwerk Beratung mbH",
+    "Zorblat Technik UG",
+    "Glimmer Partner GbR",
+    "Wexo Genossen eG",
+    "Frobant Verein e.V.",
+    "Plinder Werke AG",
+    "QUUXWERK S.P.A.",
+    "ZORBLAT SPA",
+    "GLIMMER S.A.S.",
+    "WEXO SAS",
+    "FROBANT S.N.C.",
+    "PLINDER SNC",
+    "Quuxwerk Impianti S.p.A.",
+    "Zorblat Servizi SpA",
+    "Glimmer Trasporti S.a.s.",
+    "Wexo Fratelli S.n.c.",
+)
 
 
-def test_italian_stop_list_legal_forms_are_extracted():
-    # The Italian legal forms added to the GLEIF stop list (GLEIF-Entities
-    # README, "Italian stop words") that the suffix list lacked, dotted and
-    # undotted, in upper and title case.
-    text = (
-        "QUUXWERK S.P.A.; ZORBLAT SPA; GLIMMER S.A.S.; WEXO SAS; FROBANT S.N.C.; "
-        "PLINDER SNC; Quuxwerk Impianti S.p.A.; Zorblat Servizi SpA; "
-        "Glimmer Trasporti S.a.s.; Wexo Fratelli S.n.c."
-    )
-    names = _values(text, "name")
-    for expected in (
-        "ZORBLAT SPA",
-        "WEXO SAS",
-        "PLINDER SNC",
-        "Zorblat Servizi SpA",
-    ):
-        assert expected in names, (expected, names)
-    for stem in (
-        "QUUXWERK S.P.A",
-        "GLIMMER S.A.S",
-        "FROBANT S.N.C",
-        "Quuxwerk Impianti S.p.A",
-        "Glimmer Trasporti S.a.s",
-        "Wexo Fratelli S.n.c",
-    ):
-        assert any(v.startswith(stem) for v in names), (stem, names)
+def test_country_stop_list_legal_forms_are_extracted():
+    names = _values("; ".join(_COUNTRY_FORM_NAMES), "name")
+    missing = [n for n in _COUNTRY_FORM_NAMES if not any(v.startswith(n.rstrip(".")) for v in names)]
+    assert not missing, (missing, names)

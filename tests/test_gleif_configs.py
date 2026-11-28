@@ -21,7 +21,10 @@ The country sweeps (`-de` for Germany, `-it` for Italy) measure how the
 US-tuned configuration carries to another country, so each must stay the US
 configuration with only the country changed. A country config tuned or edited
 on its own would make the README's comparison between countries measure two
-configurations instead, and nothing in a run would show it.
+configurations instead, and nothing in a run would show it. That one test is
+also what guards the country configs' population, declared rules and address
+limits: the per-rule tests below run on the US sweeps only, because a country
+config that equals its US one cannot fail them differently.
 
 The expected exclusions are written here from the decision the README records
 ("Decisions from the profile"), never read from the config under test, so a
@@ -39,16 +42,7 @@ from matching.population import PopulationSelector
 from matching.signals import build_signal
 from utils import file_utils
 
-# Each sweep and the LEGAL_COUNTRY its population is drawn from.
-SWEEP_COUNTRIES = {
-    "lei-reappearance": "US",
-    "lei-absorption": "US",
-    "lei-reappearance-de": "DE",
-    "lei-absorption-de": "DE",
-    "lei-reappearance-it": "IT",
-    "lei-absorption-it": "IT",
-}
-SWEEPS = tuple(SWEEP_COUNTRIES)
+SWEEPS = ("lei-reappearance", "lei-absorption")
 
 # From GLEIF-Entities/README.md, "Decisions from the profile": FUND and BRANCH
 # are 25.5% of US inactive records, and 6,527 records are DUPLICATE
@@ -100,7 +94,7 @@ def test_population_excludes_what_profiling_found(step):
     terms = list(_terms(query))
     required = {(f, v) for f, v, negated in terms if not negated}
     excluded = {(f, v) for f, v, negated in terms if negated}
-    assert required == {("ENTITY_STATUS", "INACTIVE"), ("LEGAL_COUNTRY", SWEEP_COUNTRIES[step])}
+    assert required == {("ENTITY_STATUS", "INACTIVE"), ("LEGAL_COUNTRY", "US")}
     assert excluded == EXPECTED_EXCLUSIONS
 
 

@@ -393,7 +393,7 @@ themselves: each German form and filler (`mbH`, `UG (haftungsbeschränkt)`,
 `und für der`) leaves no token in `name_phonetic` or `name_phonetic_bm`, and
 one name under four legal forms keeps identical codes. The anonymization
 scanner's suffix list gained `mbH`, `UG`, `GbR`, `eG` and `e.V.` in the same
-change (`test_german_stop_list_legal_forms_are_extracted`).
+change (`test_country_stop_list_legal_forms_are_extracted`).
 
 ### Italian stop words
 
@@ -435,7 +435,7 @@ Neither the US nor the German word counts have a status word at 1% or more.
 analyzers, and one name with and without `in liquidazione`, as an `S.p.A.` and
 as a partnership, keeps identical codes. The anonymization scanner's suffix
 list gained `S.p.A.`, `S.a.s.` and `S.n.c.` with their undotted spellings
-(`test_italian_stop_list_legal_forms_are_extracted`).
+(`test_country_stop_list_legal_forms_are_extracted`).
 
 ## Phonetic encoders
 
