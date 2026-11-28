@@ -1,8 +1,9 @@
-"""Analyzer-level guards for the German additions to GLEIF-Entities' index settings.
+"""Analyzer-level guards for the German and Italian additions to GLEIF-Entities' index settings.
 
 The GLEIF index serves every country from one set of analyzers, which were
 first measured on US names and addresses. Two German gaps were measured on
-2026-11-27 (GLEIF-Entities README, "German sweeps"):
+2026-11-27 (GLEIF-Entities README, "German sweeps"), and the Italian legal
+forms and `in liquidazione` on 2026-11-28 ("Italian sweeps"):
 
 - German legal forms and filler words (`mbH`, `UG (haftungsbeschränkt)`,
   `e.V.`, `und`) were not stopped. Every German name carried them into its
@@ -68,21 +69,19 @@ def test_german_street_suffix_spellings_fold_together(es_index, analyzer, spelli
     assert len(produced) == 1, produced
 
 
-def test_folded_standalone_suffix_joins_the_us_street_token(es_index):
-    # A standalone `Straße` folds to `str`, which the US suffix rules already
-    # map to `street`, so the token analyzers agree on one canonical word.
-    assert tokens(es_index, "street_tokens", "Berliner Straße 12") == ["berliner", "street", "12"]
-
-
+# The US rows pin that the German fold left US streets alone. The German row
+# pins where the fold lands: a standalone `Straße` becomes `str`, which the US
+# suffix rules already map to `street`, so both countries share one word.
 @pytest.mark.parametrize(
     "text, expected",
     [
         ("100 Main St", ["100", "main", "street"]),
         ("100 Main Street", ["100", "main", "street"]),
         ("1 Astor Place", ["1", "astor", "place"]),
+        ("Berliner Straße 12", ["berliner", "street", "12"]),
     ],
 )
-def test_us_streets_are_unchanged(es_index, text, expected):
+def test_street_tokens_are_canonical(es_index, text, expected):
     assert tokens(es_index, "street_tokens", text) == expected
 
 
@@ -97,18 +96,42 @@ def test_us_streets_are_unchanged(es_index, text, expected):
         "AG",
         "Gesellschaft mit beschränkter Haftung",
         "und für der",
+        "in liquidazione",
+        "S.p.A.",
+        "SpA",
+        "S.a.s.",
+        "S.n.c.",
+        "società a responsabilità limitata semplificata",
+        "Società Cooperativa Agricola",
+        "Immobiliare Costruzioni Italia",
+        "e C. per la del",
+        "Banca",
+        "Fondazione",
     ],
 )
 @pytest.mark.parametrize("analyzer", ["name_phonetic", "name_phonetic_bm"])
-def test_german_legal_forms_and_fillers_are_stopped(es_index, analyzer, name):
+def test_legal_forms_and_fillers_are_stopped(es_index, analyzer, name):
     assert tokens(es_index, analyzer, name) == []
 
 
-def test_german_legal_form_variants_share_phonetic_codes(es_index):
-    # The distinctive word must be all that is left, so one company written
-    # with two legal forms keeps identical codes.
-    codes = {
-        tuple(sorted(tokens(es_index, "name_phonetic", name)))
-        for name in ("Quuxwerk GmbH", "Quuxwerk UG (haftungsbeschränkt)", "Quuxwerk mbH", "Quuxwerk AG")
-    }
+# The distinctive word must be all that is left, so one company written under
+# several legal forms keeps identical codes. The Italian row carries
+# `in liquidazione`: 21% of the Italian population's names end in it while the
+# company is wound up, and its successor is registered without it. Compared as
+# sets because the partnership form repeats the partner's name.
+@pytest.mark.parametrize(
+    "variants",
+    [
+        ("Quuxwerk GmbH", "Quuxwerk UG (haftungsbeschränkt)", "Quuxwerk mbH", "Quuxwerk AG"),
+        (
+            "Quuxwerk S.r.l.",
+            "Quuxwerk S.r.l. in liquidazione",
+            "Quuxwerk S.p.A.",
+            "Quuxwerk S.n.c. di Quuxwerk & C.",
+        ),
+    ],
+    ids=["german", "italian"],
+)
+def test_legal_form_variants_share_phonetic_codes(es_index, variants):
+    codes = {frozenset(tokens(es_index, "name_phonetic", name)) for name in variants}
     assert len(codes) == 1, codes

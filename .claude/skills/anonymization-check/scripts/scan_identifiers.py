@@ -88,14 +88,17 @@ _ORG_SUFFIX = (
     r"LIMITED|HOLDING|PARTNERSHIP|B\.V\.|BV|S\.R\.L\.|SRL|S\.L\.|SL|SA|AB|APS|AS|OY|KG|"
     # The German legal forms the same measurement found over German names
     # (GLEIF-Entities README, "German stop words").
-    r"MBH|UG|GBR|EG|E\.V\.?"
+    r"MBH|UG|GBR|EG|E\.V\.?|"
+    # And over Italian names ("Italian stop words"), dotted and undotted.
+    r"S\.P\.A\.?|SPA|S\.A\.S\.?|SAS|S\.N\.C\.?|SNC"
 )
 _TITLE_SUFFIX = (
     r"Hospital|Medical Center|Clinic|Health System|Healthcare|Trucking|Transport|"
     r"Logistics|Freight|Hauling|LLC|Inc\.?|Corp\.?|Company|"
     r"Holdings|Partners|Group|L\.P\.|LP|"
     r"Limited|Ltd\.?|Holding|Partnership|GmbH|B\.V\.|S\.r\.l\.|S\.L\.|S\.A\.|AB|ApS|AS|Oy|KG|"
-    r"mbH|UG|GbR|eG|e\.V\.?|AG"
+    r"mbH|UG|GbR|eG|e\.V\.?|AG|"
+    r"S\.p\.A\.?|SpA|S\.a\.s\.?|S\.n\.c\.?"
 )
 # Bank names end differently from carriers and hospitals ("State Bank",
 # "Savings and Loan Association"), and the town after "Bank of" is often the only

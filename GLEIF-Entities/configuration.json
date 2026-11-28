@@ -23,6 +23,14 @@
     {
       "name": "lei-absorption-de",
       "phases": ["index-create", "index-map", "validate", "entity-match"]
+    },
+    {
+      "name": "lei-reappearance-it",
+      "phases": ["index-create", "index-map", "validate", "entity-match"]
+    },
+    {
+      "name": "lei-absorption-it",
+      "phases": ["index-create", "index-map", "validate", "entity-match"]
     }
   ],
   "all_phases": ["index-create", "index-map", "pipelines", "index-populate"],
