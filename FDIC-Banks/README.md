@@ -301,7 +301,9 @@ weights are fragile; read the 0.6 band with that in mind.
 Each run was compared by pair id with `scripts/compare_pair_ids.py` against the
 run it changed. The stopping rule was: keep a change only if it raises recall at
 0.70 without lowering precision at 0.70, and stop after about six runs per
-sweep.
+sweep. Precision in the table was measured before the `fdic-merger-tree` rule
+existed (under "Report half"). Re-measured with it on the pair indexes the
+aliases name (tune half), RF reads 0.964 and AF 0.188 at 0.70, recall unchanged.
 
 | Run | Change                                             | Pairs   | Pair ids lost / gained | Recall at 0.70 | Precision at 0.70 | Kept                                     |
 | --- | -------------------------------------------------- | ------- | ---------------------- | -------------- | ----------------- | ---------------------------------------- |
@@ -480,7 +482,7 @@ neither sweep searches.
 - **Reappearance works and its misses are retrieval.** It finds 61% of the
   report half's reappearance-shaped successions, 49.5% at 0.70 and above, with
   91.5% precision there (97.7% at 0.80). The tune half reads 0.509 recall and
-  0.964 precision at 0.70 under the same rules, so the report half is a little
+  0.964 precision at 0.70 with the same `fdic-merger-tree` rule, so the report half is a little
   lower on both, as a held-out half should be. 270 of the 272 misses were never
   retrieved: the successor shares neither a phonetic name word nor a street in
   the same town. Only 2 were retrieved but not emitted, so no weight change can

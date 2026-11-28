@@ -60,7 +60,9 @@ kind, how many source records carry it, how many sweep pairs name those
 records, and the lines that use it. Projects come from every
 `*/configuration/*/entity-match.json`, so the pair count covers every retained
 pair index of every sweep (`chameleon-candidates-*`, `hospital-duplicates-*`,
-`bank-reappearance-pairs-*`, `bank-absorption-pairs-*`), not just the one the
+`bank-reappearance-pairs-*`, `bank-absorption-pairs-*`, and the GLEIF
+`lei-reappearance-pairs-*` and `lei-absorption-pairs-*` with their `-de` and
+`-it` country steps), not just the one the
 alias points at. An entity matched by an older experiment was still matched, so
 there's no need to re-check the other sweeps by hand. In a sweep with declared
 links, the count is split: "N pairs" are the flagged ones (`explains` and
@@ -76,9 +78,12 @@ links, the count is split: "N pairs" are the flagged ones (`explains` and
 
 **Which sweep flagged it matters.** Each finding names the project and step
 whose pairs matched it. A FLAGGED value from an accusatory sweep, today
-`DOT-Commercial/chameleon-detection`, `FDIC-Banks/bank-reappearance` and
-`FDIC-Banks/bank-absorption` (an undeclared look-alike succession is the
-matcher's suspicion), is anonymized as the table says. A
+`DOT-Commercial/chameleon-detection`, `FDIC-Banks/bank-reappearance`,
+`FDIC-Banks/bank-absorption`, and `GLEIF-Entities/lei-reappearance` and
+`GLEIF-Entities/lei-absorption` with their `-de` and `-it` country steps (an
+undeclared look-alike succession is the matcher's suspicion; for GLEIF it
+reads as one company quietly replacing another, even where it is at most a
+reporting gap), is anonymized as the table says. A
 FLAGGED value from a duplicate-detection sweep, today
 `CMS-Providers/hospital-duplicates`, needs no change unless the surrounding
 text implies wrongdoing; CLAUDE.md exempts it. When a new project adds a
