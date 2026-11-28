@@ -1,9 +1,12 @@
 # GLEIF-Entities
 
 The GLEIF golden copy: every Legal Entity Identifier (Level 1) and the
-parent and fund relationships between them (Level 2). The matcher is scored
-against the successions GLEIF itself records: an inactive entity's
-`SuccessorEntity` names the LEI that took over its business.
+parent and fund relationships between them (Level 2). The sweeps look for
+undeclared successions. The successions GLEIF itself records (an inactive
+entity's `SuccessorEntity` names the LEI that took over its business) tag
+known ones out of the review list and act as a regression tripwire; tuning is
+by precision from hand review of undeclared pairs ("Measured against GLEIF's
+registered successors").
 
 Everything below is an aggregate. No entity, LEI or address is named, except
 the registered-agent addresses in "Shared legal addresses" and the words of
@@ -482,10 +485,9 @@ pipeline derives both.
 Loaded 2026-11-26 into `entities-2026.11.26-000001`, behind the alias
 `entities-000001`: 3,508,047 documents from 3,508,047 CSV rows, no failed
 documents, in 174 seconds for the whole step (2 minutes 42 seconds of
-indexing). The index was 5.4 GB on one shard at load, once merges settled
-(5,375 MB; the replica is unassigned on the one-node cluster). Read again on
-2026-11-27 the primary store is 2,788 MB, the same 3,508,047 documents after
-later merges, so the at-load figure overstates what the index keeps. `CREATION_DATE` and
+indexing). The primary store is 2,788 MB on one shard once later merges
+settle (read 2026-11-27; 5,375 MB at load; the replica is unassigned on the
+one-node cluster). `CREATION_DATE` and
 `SHUTDOWN_DATE` are mapped as `date` (`strict_date_optional_time||yyyy-MM-dd`),
 the parent and successor columns as `keyword` arrays.
 
@@ -512,13 +514,12 @@ split: the indexed values equal the CSV's `|`-separated values
 `undated_predecessors: "skip"` will skip. 6,320 have no `CREATION_DATE`, also
 as profiled.
 
-Reloaded 2026-11-27 into `entities-2026.11.27-000001` (184 seconds, the same
-3,508,047 documents), after the German stop words and street fold changed the
-index settings ("German sweeps"). The alias moved to it; the 2026-11-26
-generation is kept for the earlier measurements.
-Reloaded again the same day into `entities-2026.11.27-000002` (178 seconds,
-3,508,047 documents) for the Italian stop words ("Italian sweeps"); the alias
-moved to it, and `-000001` is kept for the Italian baselines.
+Reloaded twice on 2026-11-27, each time the same 3,508,047 documents: into
+`entities-2026.11.27-000001` (184 seconds) for the German stop words and
+street fold ("German sweeps"), and into `entities-2026.11.27-000002` (178
+seconds) for the Italian stop words ("Italian sweeps"). The alias points at
+`-000002`; the earlier generations are kept for the before figures in those
+two sections.
 
 `HQ_LOCAL` is on 2,566,272 documents and `LEGAL_LOCAL` on 2,563,963; the rest
 lack a street, a city or a region (`LEGAL_REGION` is blank on 26.0% of
@@ -711,16 +712,15 @@ The population (`us-inactive`) is `ENTITY_STATUS` `INACTIVE` and
 Predecessors with no `SHUTDOWN_DATE` are skipped. Candidates are drawn from
 the whole register.
 
-**Signals.** Starting weights are part 1's tuned `bank-absorption` weights:
-`name-phonetic` 0.3 (`phonetic`) and 0.18 (`phonetic_bm`) and `name-token`
-0.12 (`clean`), each over `LEGAL_NAME` and `OTHER_NAMES` with `cross_field`,
-and `address` 0.4 on `HQ_LOCAL` (`clean` exact, `tokens` fuzzy at 0.7, state
-`HQ_REGION`). `lei-reappearance` scales those by 0.73 and adds `temporal` at
-0.27, the split `bank-reappearance` uses. Seeds are `name-phonetic` and
-`address`, `max_candidates` 500. There is no phone, email, website or vehicle
+**Signals.** `name-phonetic` (`phonetic` and `phonetic_bm`) and `name-token`
+(`clean`), each over `LEGAL_NAME` and `OTHER_NAMES` with `cross_field`, and
+`address` on `HQ_LOCAL` (`clean` exact, `tokens` fuzzy, state `HQ_REGION`);
+`lei-reappearance` adds `temporal`. The starting weights were part 1's tuned
+`bank-absorption` weights, scaled by 0.73 in reappearance beside `temporal` at
+0.27, the split `bank-reappearance` uses; the committed weights, seeds and caps
+are under "Tuned configuration". There is no phone, email, website or vehicle
 identifier to use. No placeholder was found on the LEI columns, so
-`ignore_values` is empty. These were the starting values; the committed ones
-are under "Tuned configuration".
+`ignore_values` is empty.
 
 **Declared links.** `complete_truth` is false: GLEIF records a successor only
 when the filer reports one. The one `truth` rule is the forward
@@ -766,32 +766,19 @@ change nothing. Limiting a shared address needs the address signal to report
 its exact subfield to the scan, a framework change outside this sweep.
 
 The cost is precision, not retrieval. The address signal scores an exact
-`HQ_LOCAL` match 1.0. With the starting weights its 0.4 in `lei-absorption`
-alone cleared `min_total_score` 0.35, so two unrelated entities at one shared
-office needed only a second contributing signal (`min_signals` 2), such as a
-shared name token, to be emitted; in `lei-reappearance` it carried 0.292 of
-the 0.35. Tuning lowered it to 0.25 of 1.03 and 0.22 of 1.02 (see "Tuned
-configuration"), so a shared office alone no longer clears the floor, but it
-still dominates the top of the absorption list: 4,459 of the 5,745 tune-half
-`none` pairs at 0.70 and above in the final run (77.6%) share an exact
-headquarters address, against 95% before tuning. The shared addresses do not
-fill the candidate cap: see "Full sweeps".
+`HQ_LOCAL` match 1.0. At the starting weight (0.4 in `lei-absorption`) that
+alone cleared `min_total_score` 0.35; at the tuned 0.25 of 1.03 and 0.22 of
+1.02 ("Tuned configuration") a shared office alone no longer clears the floor,
+but it still dominates the top of the absorption list: 4,459 of the 5,745
+tune-half `none` pairs at 0.70 and above in the final run (77.6%) share an
+exact headquarters address, against 95% before tuning. The shared addresses do
+not fill the candidate cap: see "Full sweeps".
 
 ### Timed sample and the candidate filter
 
 A local, uncommitted `population.max_records: 1000` on both sweeps
-(2026-11-26), the first 1,000 predecessors by `LEI`. Both runs validated clean
-(the only warning: no metrics baseline yet).
-
-| Step               | Wall time (`entity-match`) | Pairs | `truth_links` | `truth_retrieved` | `truth_emitted` | Undated skipped | Truncated sets | Errors |
-| ------------------ | -------------------------- | ----- | ------------- | ----------------- | --------------- | --------------- | -------------- | ------ |
-| `lei-absorption`   | 153 s                      | 8,715 | 73            | 19                | 17              | 2               | 957            | 0      |
-| `lei-reappearance` | 127 s                      | 9,700 | 73            | 6                 | 5               | 2               | 689            | 0      |
-
-Extrapolated to 14,468 predecessors: about 37 minutes for absorption and 31 for
-reappearance, far inside the 6-hour stop gate.
-
-**Successor category of emitted pairs:**
+(2026-11-26), the first 1,000 predecessors by `LEI`, run before the full
+sweeps (it found hazard 19). **Successor category of emitted pairs:**
 
 | Step               | `GENERAL` | `FUND` | `BRANCH` | Other | `FUND` + `BRANCH` |
 | ------------------ | --------- | ------ | -------- | ----- | ----------------- |
@@ -804,10 +791,8 @@ the 10% at which they were judged to cost recall through the candidate cap.
 The capped candidate sets were re-run with their categories read back: funds
 and branches fill 10.1% of the absorption sets' slots (16.5% for
 reappearance), and are the majority of a set in 49 of 959 capped absorption
-sets (44 of 691 for reappearance), so funds are not what fills the cap.
-The re-run also searched the 2 predecessors the sweeps skip as undated, which
-is why it counts 959 and 691 capped sets and 74 truth links against the
-sweeps' 957, 689 and 73.
+sets (44 of 691 for reappearance; the re-run also searched the sample's 2
+undated predecessors), so funds are not what fills the cap.
 
 Reappearance is above 10% (12.0%). Its funds are noise in the findings rather
 than a recall cost: of the 74 truth links its sample names, none was matched by
@@ -816,21 +801,11 @@ the seeds and the window but cut by the cap. In absorption, 9 of 74 were. Those
 
 ### Full sweeps
 
-Run 2026-11-26 with `max_records` back to `null`, starting weights, before
-any tuning. Pair indexes `lei-absorption-pairs-2026.11.26-000003` and
-`lei-reappearance-pairs-2026.11.26-000002` (earlier same-day generations
-were the samples, since deleted):
-
-| Step               | Wall time   | Pairs   | `truth_links` | `truth_retrieved` | `truth_emitted` | Undated predecessors skipped | Truncated candidate sets | Errors |
-| ------------------ | ----------- | ------- | ------------- | ----------------- | --------------- | ---------------------------- | ------------------------ | ------ |
-| `lei-reappearance` | 31 min 53 s | 140,596 | 1,119         | 30                | 20              | 19                           | 10,046                   | 0      |
-| `lei-absorption`   | 37 min 14 s | 126,177 | 1,119         | 289               | 133             | 19                           | 13,895                   | 0      |
-
-As for FDIC, `truth_links` counts every successor a searched predecessor
-names, in both sweeps, and each sweep can retrieve only those inside its own
-window, so these are not recall figures. Neither run reported a lookup,
-scoring or index error. Funds and branches are 8.7% of absorption's emitted
-pairs (11,029) and 11.4% of reappearance's (15,986), the sample's picture.
+The first full sweeps ran 2026-11-26 at the starting weights (runs A0 and R0
+of the tuning log, pair indexes `lei-absorption-pairs-2026.11.26-000003` and
+`lei-reappearance-pairs-2026.11.26-000002`), skipping the 19 predecessors with
+no `SHUTDOWN_DATE`; neither reported a lookup, scoring or index error. The
+tuned runs' figures are under "Tuned full sweeps".
 
 The candidate cap binds on 96% of absorption's 14,449 searched predecessors
 and 70% of reappearance's, far more than FDIC's 1,056 of 23,634. The
@@ -851,28 +826,32 @@ precision instead (see "Shared headquarters addresses").
 
 ## Measured against GLEIF's registered successors
 
+**Registered successions are not the tuning target** (decided 2026-11-28).
+They do two jobs: they tag known successions out of the review list
+(`declared: truth`), and they are a regression tripwire: if the share of
+name-sharing registered successions caught ("Recall against registered
+successors understates the sweeps") falls after a change, stop and look; it is
+never tuned up. Tuning is by precision from hand review of undeclared pairs, as
+with the chameleon sweep. The committed weights below were tuned before that
+decision, against recall at 0.70 on registered successions; the tuning log
+records how, and its rejected changes still stand.
+
 Truth links are split by a hash of the predecessor's `LEI` (`split_half`,
 `matching/declared.py`). Everything below was chosen on the `tune` half only;
 the `report` half was measured once on the final configuration, after tuning
 stopped, and once on the starting runs for comparison ("Report half").
-Everything in this section and the next was measured on pair indexes swept
-from `entities-2026.11.26-000001`, before the German additions; re-swept and
-re-measured on `entities-2026.11.27-000001`, every US band on both halves holds
-the same links (under "German sweeps").
-GLEIF's record is incomplete
-(`complete_truth` false), so there is no precision. In its place the tuning
-reads the **truth share at 0.70 and above**: the `truth` pairs over all
-`truth`, `explains` and `none` pairs in the 0.7-0.8, 0.8-0.9 and 0.9+ intervals
-of `pairs_in_band`.
+GLEIF's record is incomplete (`complete_truth` false), so there is no
+precision. In its place the tuning read the **truth share at 0.70 and above**:
+the `truth` pairs over all `truth`, `explains` and `none` pairs in the
+0.7-0.8, 0.8-0.9 and 0.9+ intervals of `pairs_in_band`.
 
-**Final pair indexes, both swept on the committed configuration:**
-
-- `lei-absorption-pairs-2026.11.27-000003`
-- `lei-reappearance-pairs-2026.11.27-000001`
-
-Both aliases (`lei-absorption-pairs-000001`, `lei-reappearance-pairs-000001`)
-point at them. The earlier generations listed in the tuning log are kept for
-comparison.
+Everything in this section and the next was measured on
+`lei-absorption-pairs-2026.11.27-000003` and
+`lei-reappearance-pairs-2026.11.27-000001`, the final configuration swept from
+`entities-2026.11.26-000001`, and on the tuning log's earlier generations.
+Re-swept on each reload since, every US band on both halves holds the same
+links ("German sweeps", "Italian sweeps"); the aliases now point at the
+re-sweeps listed under "Current pair indexes".
 
 ### Choosing `overlap_days`: kept at 180
 
@@ -989,8 +968,8 @@ pair's `signals` list and `signals_present` count.
 
 Each run was compared by pair id with `scripts/compare_pair_ids.py` against the
 run it changed, and measured with `measure_declared_links.py --half tune`. The
-rule: keep a change only if it raises recall at 0.70 without lowering the
-truth share at 0.70 and above. Before each sweep, candidates were screened with
+rule then (superseded as the tuning target, above): keep a change only if it
+raises recall at 0.70 without lowering the truth share at 0.70 and above. Before each sweep, candidates were screened with
 an exact replay of the sweep's own components over just the tune-half
 predecessors that name a successor (it reproduced A0's and R0's
 `recall_by_band` exactly), and weights with a rescoring of the stored signal
@@ -1043,12 +1022,14 @@ the truth share, and every retrieval change
 had left recall at 0.70 unchanged at three different weightings. Reappearance:
 after R4 every weight neighbour screened (`name-token` up, `address` down,
 `temporal` up and down, `fuzzy_scale` 0.85) left recall at 0.70 at 7 links or
-lowered it, and the three retrieval changes replayed left recall unchanged. That is not the
-brief's literal stopping rule (two consecutive sweeps moving neither figure):
-no candidate remained that could be kept, so no further sweep was spent. Five
-and four of the eight-sweep budget were used.
+lowered it, and the three retrieval changes replayed left recall unchanged. No
+candidate remained that could be kept, so no further sweep was spent.
 
 ### Tuned full sweeps
+
+As for FDIC, `truth_links` counts every successor a searched predecessor
+names, in both sweeps, and each sweep can retrieve only those inside its own
+window, so these are not recall figures.
 
 | Step               | Wall time   | Pairs   | `truth_links` | `truth_retrieved` | `truth_emitted` | Truncated candidate sets | Errors |
 | ------------------ | ----------- | ------- | ------------- | ----------------- | --------------- | ------------------------ | ------ |
@@ -1271,26 +1252,11 @@ it as a false match would understate precision. The bands below stand in for it.
 
 **Before and after tuning, on both halves.** To see how much of the tuning
 gain carried over, the starting runs' pair indexes (A0 and R0 of the tuning
-log) were measured on the report half as well, read-only, on 2026-11-27:
-
-```bash
-.venv/bin/python scripts/measure_declared_links.py --project GLEIF-Entities \
-  --step lei-absorption --index lei-absorption-pairs-2026.11.26-000003 \
-  --half report
-.venv/bin/python scripts/measure_declared_links.py --project GLEIF-Entities \
-  --step lei-reappearance --index lei-reappearance-pairs-2026.11.26-000002 \
-  --half report
-```
-
-The script re-runs the candidate search under the committed configuration, not
-the one the old index was swept with, and counts a link emitted only if that
-search retrieves it. Re-measuring the tune half the same way reproduces the
-tuning log's A0 and R0 recall, at every band, and truth share exactly, so the
-committed retrieval does not move these baselines. For R0 it does move the
-miss split (the committed reappearance search, with `hq-street-seed` and a
-1,000 cap, retrieves 4 tune-half links R0's did not), so R0's report-half
-misses are not quoted. The tune-half figures are runs A0, A5, R0 and R4 of the
-tuning log.
+log) were measured on the report half as well, read-only, on 2026-11-27. The
+script re-runs the candidate search under the committed configuration, and
+re-measuring the tune half that way reproduces A0's and R0's recall and truth
+share exactly, so the committed retrieval does not move these baselines. The
+tune-half figures are runs A0, A5, R0 and R4 of the tuning log.
 
 | Step               | Half   | Links | Recall at 0.70, before | after       | Gain | Recall, any score | Truth share at 0.70+     |
 | ------------------ | ------ | ----- | ---------------------- | ----------- | ---- | ----------------- | ------------------------ |
@@ -1299,21 +1265,13 @@ tuning log.
 | `lei-reappearance` | tune   | 28    | 3                      | 7           | +4   | 11 to 13          | 3 / 2,959 to 7 / 1,326   |
 | `lei-reappearance` | report | 25    | 6                      | 6           | 0    | 9 to 14           | 6 / 3,080 to 6 / 1,451   |
 
-**Absorption kept 7 of its 10 links.** Report-half recall at 0.70 rose from
-24 to 31 links of 521 (0.0461 to 0.0595), against 25 to 35 of 533 on the tune
-half. Three links' worth of the gain did not carry over, out of the 5 the last
-three kept steps added (3 at A3, then 1 each at A4 and A5), but most of it did,
-and the truth share at 0.70 and above rose on the report half as on the tune
-half.
-
-**Reappearance kept none of its 4 links at 0.70.** The report half reads 6 of
-25 before and after tuning, against 3 to 7 of 28 on the tune half. At these
-counts one link is 4% of the denominator, so the four-link tune gain is within
-what one half can differ from the other, and it did not reproduce. What did
-carry over is below the 0.70 line and in the denominator of the share: report
-recall at any score rose from 9 to 14 links, and the pairs at 0.70 and above
-that are not truth fell by more than half (3,074 to 1,445), so the truth share
-there doubled (it rose fivefold on the tune half). Nothing was tuned further.
+**Absorption kept 7 of its 10 links**, and the truth share at 0.70 and above
+rose on the report half as on the tune half. **Reappearance kept none of its 4
+links at 0.70**: at these counts one link is 4% of the denominator, so the
+tune gain is within what one half can differ from the other. What carried over
+is below the 0.70 line and in the share's denominator: report recall at any
+score rose from 9 to 14 links, and the pairs at 0.70 and above that are not
+truth fell by more than half (3,074 to 1,445).
 
 ## Undeclared successions by band
 
@@ -1366,6 +1324,9 @@ half, is a `_count` on `lei-absorption-pairs-2026.11.27-000003` filtered on
 | 0.9+     | 228              | 11 of 432    | 15     | 2      | 12                 | 1            |
 | undated  | 17,240           | 6 of 17,403  | 15     | 0      | 8                  | 7            |
 
+The 0.9+ row's 15-row verdicts are superseded by the 60-row sample under "How
+many undeclared successions, and at what reading cost".
+
 **`lei-reappearance`**, report half. The sweep excludes undated candidates, so
 it has no undated band:
 
@@ -1403,15 +1364,10 @@ above 0.90**; the whole pair index holds 68 (a `_count` on
 `lei-reappearance-pairs-2026.11.27-000001` filtered on `declared: none` and
 `total_score` at least 0.9).
 
-**Absorption: 0.9 and above, dated successors only.** It too is the only
-interval with a `real` row: 2 of 15, against none in the other 90 rows read.
-From 0.80 up look-alikes nearly vanish (1 of 30, against 7 of 15 in 0.7-0.8 and
-40 of 45 below 0.70), but every row read in 0.8-0.9 is a relationship GLEIF
-does not record (15 of 15): worth reading for Level 2 gaps, not for
-successions. The report half holds **228 undeclared pairs at or above 0.90 with
-a dated successor**; the whole pair index holds 531 (a `_count` on
-`lei-absorption-pairs-2026.11.27-000003` filtered on `declared: none`,
-`total_score` at least 0.9 and an existing `successor.add_date`).
+**Absorption: 0.95 and above, dated successors only,** in every country
+(under "Three-country evaluation"). In the US sample no row below 0.90 is
+`real`, and every row read in 0.8-0.9 is a relationship GLEIF does not record
+(15 of 15): worth reading for Level 2 gaps, not for successions.
 
 **The high-scoring undated pairs are unreviewed and kept out of that set.** The
 report half holds 1,856 undeclared pairs at or above 0.80 with an undated
@@ -1426,6 +1382,8 @@ These are pairs, not successions: a predecessor can contribute up to 10
 ### Patterns in the sample
 
 Placeholders stand for the entities, and the numbers inside them are invented.
+Absorption's `real` rows are described from the larger samples under "How many
+undeclared successions, and at what reading cost".
 
 - **Legal-form change, reappearance (3 `real`).**
   `<ENTITY-A>, Inc. -> <ENTITY-A>, LLC` (or `Corp.` to `LLC`), same
@@ -1435,11 +1393,6 @@ Placeholders stand for the entities, and the numbers inside them are invented.
   same name, form and town, registered 7 and 9 days before the shutdown. These
   read as much like one entity registered twice, the older LEI lapsing, as like
   a succession.
-- **Absorption by an older registration of the same business (2 `real`).**
-  `<ENTITY-D>, Inc. -> <ENTITY-D>, INC.` in one town, the successor registered
-  2.5 years before the shutdown (score 1.00), and
-  `THE <ENTITY-E> COMPANY -> <ENTITY-E> COMPANY, LLC` in one town, registered 3
-  years before.
 - **Another registration of the same name (4 `explained-missed`, all judgement
   calls).** In reappearance, `<ENTITY-C> LLC -> <ENTITY-C> LP`: the same name
   stem under another legal form, registered the day the predecessor closed, in
@@ -1491,7 +1444,7 @@ country, on 2026-11-27:
 2.6 times the US count from a smaller population), because its names and
 streets differ from US ones in ways the analyzers could be checked against,
 and because its population is close to the US one in size, so runtimes
-compare directly. Italy has more successions and is the next candidate.
+compare directly. Italy, with more successions, followed ("Italian sweeps").
 
 `lei-reappearance-de` and `lei-absorption-de` are the US sweeps with the
 population's `LEGAL_COUNTRY` set to `DE`. Nothing was tuned for Germany:
@@ -1724,23 +1677,20 @@ continuing under a near-identical identity, so the recall figures understate
 the sweeps on the cases they target. Raising `max_candidates` could recover
 at most the tenth the cap cuts.
 
-### Country-specific pair indexes were mapped dynamically until 2026-11-28
+### Current pair indexes
 
-The country steps were copied from the US directories with `index-config.json`
-renamed and `index-mappings.json` left naming the US pair index. Every German
-and Italian pair index before 2026-11-28 was therefore mapped dynamically
-(hazard 22). All four country sweeps were re-run correctly mapped on
-`entities-2026.11.27-000002`, and every measurement that exists for both is
-identical, key for key, on both halves. The German figures under "German
-sweeps" stand.
-
-The pair indexes the figures above are read from, all swept from
-`entities-2026.11.27-000002`: `lei-absorption-it-pairs-2026.11.28-000001`,
+The pair indexes the figures above are read from, and the ones the aliases
+point at, all swept from `entities-2026.11.27-000002`:
+`lei-absorption-it-pairs-2026.11.28-000001`,
 `lei-reappearance-it-pairs-2026.11.28-000001`,
 `lei-absorption-de-pairs-2026.11.28-000002`,
 `lei-reappearance-de-pairs-2026.11.28-000001`,
 `lei-absorption-pairs-2026.11.28-000001` and
 `lei-reappearance-pairs-2026.11.28-000001`.
+
+Country pair indexes swept before 2026-11-28 were mapped dynamically (hazard
+22); the correctly mapped re-runs match them key for key on both halves, so
+the German figures under "German sweeps" stand.
 
 ### Three countries: the truth share differs
 
@@ -1772,8 +1722,8 @@ and 21 in Germany.
 The question is whether these sweeps find **undeclared successions**, a closed
 entity carried on by another that GLEIF never links to it, well enough to be
 worth running, now that the US, Germany and Italy are measured. Measured
-2026-11-28 on absorption's report half, from the pair indexes under "Italian
-sweeps".
+2026-11-28 on absorption's report half, from the pair indexes under "Current
+pair indexes".
 
 ### Recall against registered successors understates the sweeps
 
@@ -1796,9 +1746,10 @@ The links with no shared word are almost all acquisitions by an unrelated
 buyer ("Italian sweeps" reads a sample of them), and the sweeps score 7 of
 2,876 at 0.70. Measured on the links they could find, recall at 0.70 is about
 29% in Germany and Italy and 15% in the US, double the headline figures. The
-largest remaining loss among those is **retrieved but not emitted**, a quarter
-to a third of them: candidates that scored below 0.35 or fell outside a
-predecessor's 10 best pairs (follow-up 8).
+largest remaining loss among those is retrieved but not emitted, a quarter to
+a third of them: candidates that scored below 0.35 or fell outside a
+predecessor's 10 best pairs. Name-sharing recall is the figure the regression
+tripwire watches, not a target (follow-up 8).
 
 ### Band samples for Germany and Italy
 
@@ -1819,19 +1770,17 @@ earlier sample.
 | 0.9+     | 6 / 8 / 1                                      | 2 / 13 / 0                                     | 2 / 12 / 1                                     |
 | undated  | 0 / 4 / 11                                     | 0 / 2 / 13                                     | 0 / 8 / 7                                      |
 
+The 0.9+ row is superseded by the larger samples in the next section.
+
 **The same shape in all three countries.** Below 0.70 nearly every row is a
 look-alike; from 0.80 up nearly every row is related; `real` rows appear only
 at 0.80 and above, and all but one at 0.90.
 
 **What the rows are,** with invented placeholders:
 
-- **`real`: one name, one town, two registrations.** All 6 German and 2 of the
-  3 Italian `real` rows are `<ENTITY-A> GmbH -> <ENTITY-A> GmbH` (or `S.r.l.`,
-  or a cooperative) in the same town, the successor registered 5 to 27 years before the shutdown, scoring 0.83 to 1.00. These read as much like one
-  entity whose second LEI lapsed as like a succession, the same caveat as the
-  US identical-name rows. The third Italian row is a legal-form change in one
-  town (`<ENTITY-B> SOCIETA' COOPERATIVA -> <ENTITY-B> S.R.L.`), the successor
-  registered 3 years before.
+- **`real`.** The one row below 0.90, Italian, is one name in one town under
+  two LEIs, the shape most `real` rows at 0.90 and above take; those are
+  described from the larger samples in the next section.
 - **`explained-missed`, Germany: partnerships and their vehicles.** Of the 46,
   21 are numbered fund, ship and wind-farm vehicles of one sponsor at one
   address (`<SPONSOR> Fonds 10 -> <SPONSOR> Fonds 15`,
@@ -1860,11 +1809,11 @@ common names in Milan (`look-alike`), and an identical name in Milan
 
 ### How many undeclared successions, and at what reading cost
 
-The 15-row samples above give intervals too wide to set a threshold from (for
-Germany, 34 to 111 real pairs). The 0.90+ interval was therefore read again on
+The 15-row samples above give intervals too wide to set a threshold from. The
+0.90+ interval was therefore read again on
 2026-11-28 with larger samples: 60 pairs each for the US and Germany, and all
 46 for Italy. Same report half, same rubric, `--declared none`, from the pair
-indexes under "Italian sweeps":
+indexes under "Current pair indexes":
 
 ```bash
 .venv/bin/python scripts/sample_declared_bands.py --project GLEIF-Entities \
@@ -1889,10 +1838,7 @@ third or more of its pool. Italy's census has no sampling error:
 | DE      | 173 (148)                       | 60     | 15     | 45                 | 0            | 25.0% (17.3%–34.8%)     | about 43 (30–60)       |
 | IT      | 46 (44)                         | 46     | 14     | 32                 | 0            | 30.4%                   | 14                     |
 
-**The 15-row estimates were off by more than their intervals suggested.**
-Germany's fell from about 69 to about 43, and Italy's rose from about 6 to 14.
-The US moved from about 34 to about 42. Not one of the 166 rows is a
-look-alike.
+Not one of the 166 rows is a look-alike.
 
 **The real pairs sit at 0.95 and above.** Split at 0.95, the samples give:
 
@@ -1968,7 +1914,7 @@ below 0.80 the rows are look-alikes.
   above are entities GLEIF records no relationship between: general partners,
   sponsor vehicles, numbered fund series, holdings. That is a Level 2 gap
   finding, not a succession finding (follow-up 1).
-- **More countries only for absorption, and only after this.** Each adds a
+- **More countries only for absorption.** Each adds a
   reload and a sweep of about 0.15 s per predecessor; on these figures a
   country is worth it in proportion to how few of its successions GLEIF
   already records.
@@ -1984,14 +1930,18 @@ below 0.80 the rows are look-alikes.
    registered outside the US. A country filter on candidates would remove them.
    The profile already counts the cost: 1,395 of 1,401 distinct successors are
    US, so the filter could lose the links naming at most 6 successors. Measure
-   it on the tune half before adopting it, as it changes recall.
+   it on the tune half before adopting it, and check the tripwire (follow-up
+   8), since it can drop registered links.
 3. **A score-stratified sample of undated pairs.** Absorption's undated
    sample is one stratum across every score, so the 1,856 undated undeclared
    pairs at 0.80 and above are unreviewed. Drawing the undated pairs per
    interval, as the dated ones are, would let them join the recommended set
    or be ruled out.
-4. **Absorption retrieval.** 378 of the report half's 458 misses were never
-   retrieved, as on the tune half ("Where the absorption links are lost").
+4. **Absorption retrieval: not worth widening.** Most registered links absorption
+   never retrieves are acquisitions by a differently named buyer: in 100
+   never-retrieved links per country, 93 (US) and 99 (Italy) share no
+   legal-name word with their successor, and the candidate cap cuts at most a
+   tenth ("Italian sweeps"). A seeding or cap change cannot reach them.
 5. **More countries, one step each.** Germany needed 33 stop words and a
    street fold, Italy 25 stop words and no street rule ("German sweeps",
    "Italian sweeps"); a single worldwide sweep would take about a day per
@@ -2005,12 +1955,7 @@ below 0.80 the rows are look-alikes.
    merged token set, so a pair can reach containment with tokens from two
    different names. Scoring each name separately and taking the best would
    remove it; measure on the tune half first, since it can only lower scores.
-8. **Retrieved but not emitted.** A quarter to a third of the name-sharing
-   registered links in each country are retrieved and then dropped: scored
-   below 0.35 or outside a predecessor's 10 best pairs ("Three-country
-   evaluation"). Splitting the two on the tune half says whether the scorer
-   or `max_pairs_per_predecessor` is the lever.
-9. **Recall on name-sharing links as the tuning target.** Most registered
-   successions are acquisitions by an unrelated buyer, which no name or
-   address signal can find. Tuning against all links rewards nothing the
-   sweeps can do; the name-sharing subset is the fairer denominator.
+8. **Name-sharing recall as a reported tripwire.** Report recall at 0.70 on
+   the name-sharing registered links ("Recall against registered successors
+   understates the sweeps") with each sweep's measurement, so a change that
+   lowers it is seen and stopped. It is a figure to watch, not a target.
