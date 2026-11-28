@@ -28,6 +28,17 @@ class PhaseIndexMappings:
             self.one_step,
             "index-config.json",
         )
+        # A mapping file naming another step's index applies the mapping there
+        # and leaves this step's index to dynamic mapping, with every phase
+        # logging success. The GLEIF country steps shipped that way after their
+        # directories were copied from the US ones (tests/test_mapping_target.py).
+        if index_config and index_config.index != template:
+            raise RuntimeError(
+                "Step {}'s index-mappings.json names index {} but its "
+                "index-config.json creates {}. Applying the mapping would leave "
+                "this step's index dynamically mapped; make the two names "
+                "match.".format(self.one_step, template, index_config.index)
+            )
         if index_config and getattr(index_config, "persistent", False):
             kept = elasticsearch_utils.alias_targets(indices_client, index_config.alias)
             if kept:

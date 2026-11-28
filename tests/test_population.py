@@ -224,7 +224,9 @@ def test_not_unknown_selector_raises():
 
 # The GLEIF sweeps are the first shipped use of `not`, so their query is pinned
 # as a literal: a change to how `not` nests would move the population of both
-# GLEIF sweeps while every clause-kind unit test above still passed.
+# GLEIF sweeps while every clause-kind unit test above still passed. The German
+# and Italian sweeps are pinned through it as well: tests/test_gleif_configs.py
+# requires their query to be this one with only the country swapped.
 _GLEIF_US_INACTIVE = {
     "bool": {
         "must": [
