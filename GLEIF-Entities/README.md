@@ -1756,9 +1756,8 @@ pairs over all pairs in the interval, report half, absorption:
 At 0.90 an Italian pair is a registered succession 16 times as often as a US
 one. Some of that is the denominator: Italy registers 26% of its closures with
 a successor, the US 8%, so more real successions there are declared and fewer
-are left among the undeclared pairs. Whether the undeclared pairs at 0.90 are
-real successions is the question only a hand-read band sample answers, and so
-far only the US has one ("Undeclared successions by band").
+are left among the undeclared pairs. Whether the undeclared pairs are real is
+answered under "Three-country evaluation".
 
 **The worldwide recommendation stands, country by country.** Italy needed 25
 stop words and no street rule, the additions cost the other two countries
@@ -1766,6 +1765,140 @@ nothing, and its sweeps took about as long per predecessor. What Italy changes
 is which sweep to run: absorption carries every country's yield, and
 reappearance, the slower of the two, adds 5 report-half links at 0.70 in Italy
 and 21 in Germany.
+
+## Three-country evaluation
+
+The question is whether these sweeps find **undeclared successions**, a closed
+entity carried on by another that GLEIF never links to it, well enough to be
+worth running, now that the US, Germany and Italy are measured. Measured
+2026-11-28 on absorption's report half, from the pair indexes under "Italian
+sweeps".
+
+### Recall against registered successors understates the sweeps
+
+Most registered successions are not what the sweeps look for. A link was
+counted as **name-sharing** when the predecessor and successor have a
+legal-name or other-name word in common once the index's stop words are
+removed (read-only, from the measurement's own per-link outcomes):
+
+| Report half, absorption              | US         | DE          | IT          |
+| ------------------------------------ | ---------- | ----------- | ----------- |
+| Links                                | 521        | 1,317       | 2,598       |
+| Name-sharing                         | 203 (39%)  | 663 (50%)   | 694 (27%)   |
+| Name-sharing, emitted at 0.70+       | 31 (15.3%) | 191 (28.8%) | 197 (28.4%) |
+| Name-sharing, emitted at 0.90+       | 11 (5.4%)  | 57 (8.6%)   | 48 (6.9%)   |
+| Name-sharing, never retrieved        | 66 (33%)   | 52 (8%)     | 74 (11%)    |
+| Name-sharing, retrieved, not emitted | 74 (36%)   | 208 (31%)   | 176 (25%)   |
+| No shared word, emitted at 0.70+     | 0          | 2           | 5           |
+
+The links with no shared word are almost all acquisitions by an unrelated
+buyer ("Italian sweeps" reads a sample of them), and the sweeps score 7 of
+2,876 at 0.70. Measured on the links they could find, recall at 0.70 is about
+29% in Germany and Italy and 15% in the US, double the headline figures. The
+largest remaining loss among those is **retrieved but not emitted**, a quarter
+to a third of them: candidates that scored below 0.35 or fell outside a
+predecessor's 10 best pairs (follow-up 8).
+
+### Band samples for Germany and Italy
+
+Drawn as the US samples were (`sample_declared_bands.py`, report half, 15 per
+interval, seed 42, `--declared none`) from
+`lei-absorption-de-pairs-2026.11.28-000002` and
+`lei-absorption-it-pairs-2026.11.28-000001`, read locally, with the US rubric
+unchanged ("Undeclared successions by band"). The US column is that section's
+earlier sample.
+
+| Interval | DE: `real` / `explained-missed` / `look-alike` | IT: `real` / `explained-missed` / `look-alike` | US: `real` / `explained-missed` / `look-alike` |
+| -------- | ---------------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
+| 0.35-0.5 | 0 / 0 / 15                                     | 0 / 0 / 15                                     | 0 / 0 / 15                                     |
+| 0.5-0.6  | 0 / 4 / 11                                     | 0 / 2 / 13                                     | 0 / 2 / 13                                     |
+| 0.6-0.7  | 0 / 3 / 12                                     | 0 / 0 / 15                                     | 0 / 3 / 12                                     |
+| 0.7-0.8  | 0 / 12 / 3                                     | 0 / 6 / 9                                      | 0 / 8 / 7                                      |
+| 0.8-0.9  | 0 / 15 / 0                                     | 1 / 10 / 4                                     | 0 / 15 / 0                                     |
+| 0.9+     | 6 / 8 / 1                                      | 2 / 13 / 0                                     | 2 / 12 / 1                                     |
+| undated  | 0 / 4 / 11                                     | 0 / 2 / 13                                     | 0 / 8 / 7                                      |
+
+**The same shape in all three countries.** Below 0.70 nearly every row is a
+look-alike; from 0.80 up nearly every row is related; `real` rows appear only
+at 0.80 and above, and all but one at 0.90.
+
+**What the rows are,** with invented placeholders:
+
+- **`real`: one name, one town, two registrations.** All 6 German and 2 of the
+  3 Italian `real` rows are `<ENTITY-A> GmbH -> <ENTITY-A> GmbH` (or `S.r.l.`,
+  or a cooperative) in the same town, the successor registered 5 to 27 years before the shutdown, scoring 0.83 to 1.00. These read as much like one
+  entity whose second LEI lapsed as like a succession, the same caveat as the
+  US identical-name rows. The third Italian row is a legal-form change in one
+  town (`<ENTITY-B> SOCIETA' COOPERATIVA -> <ENTITY-B> S.R.L.`), the successor
+  registered 3 years before.
+- **`explained-missed`, Germany: partnerships and their vehicles.** Of the 46,
+  21 are numbered fund, ship and wind-farm vehicles of one sponsor at one
+  address (`<SPONSOR> Fonds 10 -> <SPONSOR> Fonds 15`,
+  `<OPERATOR> MS "<SHIP-A>" -> <OPERATOR> MS "<SHIP-B>"`), 4 a ship's KG
+  paired with its operator, 3 a `GmbH & Co. KG` paired with its own general
+  partner (`<ENTITY-C> GmbH & Co. KG -> <ENTITY-C> Verwaltungs-GmbH`), and 18
+  a subsidiary or holding paired with its parent or a company of the same name.
+- **`explained-missed`, Italy: holdings and their operating companies.** Of
+  the 33, 17 are `<ENTITY-D> HOLDING S.R.L. -> <ENTITY-D> S.R.L.` or
+  `<ENTITY-D> GROUP S.P.A. -> <ENTITY-D> S.P.A.` in one town, the operating
+  company older; 9 are numbered securitisation and real-estate vehicles in
+  Milan or Rome; 5 are one group's companies in different towns or countries;
+  2 are partnerships of the same partners. An Italian holding merged into its
+  operating company (_fusione inversa_) is a real corporate succession, but the
+  rubric marks a company named after another as related rather than `real`;
+  read as `real`, up to 13 Italian rows at 0.80 and above would move.
+- **`look-alike`.** A common word (`Solar`, `Food`, `Trading`, `Real Estate`) shared with a company in another town, or the same name registered abroad.
+
+**Judgement calls.** In Germany, 3 of the 105: a fund vehicle paired with its
+sponsor's company in a neighbouring town (`explained-missed`), an
+automotive-parts company paired with an unrelated name at one industrial
+address (`look-alike`), and one group's two subsidiaries in different towns
+(`explained-missed`). In Italy, 11, among them the holding rows above, two
+common names in Milan (`look-alike`), and an identical name in Milan
+(`real`).
+
+### How many undeclared successions, and at what reading cost
+
+Dated undeclared pairs at 0.90 and above on the report half (`none` less
+`none_undated`), with the sample's `real` share and a 95% Wilson interval on
+15 rows:
+
+| Country | Undeclared pairs at 0.90+ | `real` in sample | Interval    | Estimated `real` pairs |
+| ------- | ------------------------- | ---------------- | ----------- | ---------------------- |
+| US      | 255                       | 2 of 15          | 3.7%–37.9%  | about 34 (10–97)       |
+| DE      | 173                       | 6 of 15          | 19.8%–64.3% | about 69 (34–111)      |
+| IT      | 46                        | 2 of 15          | 3.7%–37.9%  | about 6 (2–17)         |
+
+The US count is on the current generation; its sample was drawn from the
+earlier one (228 pairs then). These are pairs, and a predecessor can give up to 10. Doubling for the tune half gives the whole population.
+
+### Verdict
+
+**It works as a ranked review list, not as a detector.** In every country the
+undeclared pairs worth reading are at 0.90 and above, and a reviewer reading
+them finds a real succession in roughly 1 row in 7 (US, Italy) to 2 in 5
+(Germany), and a relationship GLEIF does not record in most of the rest. Below
+0.80 the rows are look-alikes, and no threshold below 0.90 is worth reading for
+successions in any of the three countries.
+
+- **The yield is uneven.** Germany gives the most, about 69 likely real
+  successions per half from 173 rows; Italy the fewest, about 6 from 46,
+  because Italy already registers more of its successions (38% of its 0.90+
+  pairs are declared). The US sits between.
+- **What it finds is mostly re-registration.** Every German `real` row and
+  most US and Italian ones are one name in one town under two LEIs. That is a
+  genuine gap in GLEIF's succession records, but not evasion; nothing in the
+  samples looks like a business re-registering under a disguised name.
+- **The related rows are the larger product.** 23 of the 30 rows at 0.80 and above, in Germany and in Italy alike, are entities GLEIF records no relationship
+  between: general partners, sponsor vehicles, holdings. That is a Level 2
+  gap finding, not a succession finding.
+- **One threshold per country.** The truth share at 0.90 differs sixteen-fold
+  between the US and Italy, so a pooled threshold would be tuned to whichever
+  country has the most links.
+- **More countries only for absorption, and only after this.** Each adds a
+  reload and a sweep of about 0.15 s per predecessor; on these figures a
+  country is worth it in proportion to how few of its successions GLEIF
+  already records.
 
 ## Follow-ups
 
@@ -1790,12 +1923,21 @@ and 21 in Germany.
    street fold, Italy 25 stop words and no street rule ("German sweeps",
    "Italian sweeps"); a single worldwide sweep would take about a day per
    pass. Spain (1,895 successions), the Netherlands (1,533) and Sweden
-   (1,174) are next, but read a German and an Italian band sample first: the
-   undeclared pairs at 0.90 decide whether another country is worth its
-   reload, and only absorption needs adding.
+   (1,174) are next, absorption only. The German and Italian band samples
+   ("Three-country evaluation") say a country pays in proportion to how few
+   of its successions GLEIF already records.
 6. **Joining GLEIF to FDIC** through `FED_RSSD` or a name match, a non-goal of
    the spec.
 7. **Per-name scoring of `OTHER_NAMES`.** The name signals score the field's
    merged token set, so a pair can reach containment with tokens from two
    different names. Scoring each name separately and taking the best would
    remove it; measure on the tune half first, since it can only lower scores.
+8. **Retrieved but not emitted.** A quarter to a third of the name-sharing
+   registered links in each country are retrieved and then dropped: scored
+   below 0.35 or outside a predecessor's 10 best pairs ("Three-country
+   evaluation"). Splitting the two on the tune half says whether the scorer
+   or `max_pairs_per_predecessor` is the lever.
+9. **Recall on name-sharing links as the tuning target.** Most registered
+   successions are acquisitions by an unrelated buyer, which no name or
+   address signal can find. Tuning against all links rewards nothing the
+   sweeps can do; the name-sharing subset is the fairer denominator.
