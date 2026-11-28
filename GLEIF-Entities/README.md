@@ -395,6 +395,48 @@ one name under four legal forms keeps identical codes. The anonymization
 scanner's suffix list gained `mbH`, `UG`, `GbR`, `eG` and `e.V.` in the same
 change (`test_german_stop_list_legal_forms_are_extracted`).
 
+### Italian stop words
+
+Measured 2026-11-27 the same way, on `entities-2026.11.27-000001` after the
+German additions, in the 19,859 records of the Italian population and a sample
+of 10,000 of the 264,663 Italian records (seed 20261127). `s r l` (49.63% of the
+population), `srl`, `di`, `a`, `holding`, `group`, `service` and `trust` were
+already stopped. These 22 were not, and were added:
+
+| Word             | IT population | All IT | Word           | IT population | All IT |
+| ---------------- | ------------- | ------ | -------------- | ------------- | ------ |
+| `in`             | 23.66%        | 5.38%  | `cooperativa`  | 2.61%         | 1.80%  |
+| `liquidazione`   | 21.23%        | 2.87%  | `semplice`     | 1.16%         | 1.66%  |
+| `societa`        | 10.39%        | 11.66% | `italia`       | 1.41%         | 1.54%  |
+| `s p a`          | 9.19%         | 6.49%  | `per`          | 1.17%         | 1.40%  |
+| `c`              | 7.32%         | 6.57%  | `la`           | 1.33%         | 1.37%  |
+| `e`              | 5.59%         | 6.15%  | `del`          | 0.86%         | 1.18%  |
+| `limitata`       | 3.85%         | 4.85%  | `costruzioni`  | 1.00%         | 1.17%  |
+| `responsabilita` | 3.85%         | 4.79%  | `semplificata` | 0.68%         | 1.15%  |
+| `s a s`          | 4.06%         | 3.45%  | `fondazione`   | 0.05%         | 1.05%  |
+| `s n c`          | 3.64%         | 3.03%  | `banca`        | 1.02%         | 0.18%  |
+| `immobiliare`    | 3.12%         | 3.04%  |                |               |        |
+| `agricola`       | 1.69%         | 2.77%  |                |               |        |
+
+`spa`, `sas` and `snc` (0.61%, 0.69% and 0.66% of the population) are also
+stopped, as `corp`, `srl` and `sa` are, because each is an undotted spelling of
+a stopped form. `c` and `e` are the `& C.` and `e` of a partnership's name
+(`<PARTNER> & C. S.n.c.`).
+
+**`in liquidazione` is the one that matters.** It is the status an Italian
+company carries in its name while it is wound up, so it sits on 21% of the
+population, the closed companies, against 3% of Italian names at large, and
+its successor is registered without it. Left in, it put two phonetic codes on
+every company in liquidation that its successor lacks, and gave every
+liquidating company two codes in common with every other.
+
+Neither the US nor the German word counts have a status word at 1% or more.
+`tests/test_gleif_analysis.py` pins the forms and fillers against the
+analyzers, and one name with and without `in liquidazione`, as an `S.p.A.` and
+as a partnership, keeps identical codes. The anonymization scanner's suffix
+list gained `S.p.A.`, `S.a.s.` and `S.n.c.` with their undotted spellings
+(`test_italian_stop_list_legal_forms_are_extracted`).
+
 ## Phonetic encoders
 
 `name_phonetic` uses `double_metaphone` at its default code length of 4, and
@@ -474,6 +516,9 @@ Reloaded 2026-11-27 into `entities-2026.11.27-000001` (184 seconds, the same
 3,508,047 documents), after the German stop words and street fold changed the
 index settings ("German sweeps"). The alias moved to it; the 2026-11-26
 generation is kept for the earlier measurements.
+Reloaded again the same day into `entities-2026.11.27-000002` (178 seconds,
+3,508,047 documents) for the Italian stop words ("Italian sweeps"); the alias
+moved to it, and `-000001` is kept for the Italian baselines.
 
 `HQ_LOCAL` is on 2,566,272 documents and `LEGAL_LOCAL` on 2,563,963; the rest
 lack a street, a city or a region (`LEGAL_REGION` is blank on 26.0% of
@@ -629,17 +674,25 @@ that read either field would have to allow for it. A `term` query for
     which passes vacuously today because no signal reads a legal address.
     Shared headquarters addresses are not limited: see "Shared headquarters
     addresses" under "Sweeps".
-21. **An analyzer edit that breaks German names or streets logs success.**
-    The German stop words and the `Straße` / `Str.` fold live in the index
-    settings, so the signals compare whatever tokens they get and a sweep on
-    a broken analyzer finishes cleanly with lower recall. Guarded by
-    `tests/test_gleif_analysis.py`, which builds a scratch index from the
-    committed settings and checks the German forms leave no phonetic token,
-    the three street spellings fold together and US streets are unchanged
-    (skipped without Elasticsearch). A German sweep tuned apart from the US
-    one would make the comparison under "German sweeps" measure two
-    configurations; `test_german_sweep_is_the_us_sweep_with_another_country`
+21. **An analyzer edit that breaks German or Italian names, or German
+    streets, logs success.** The country stop words and the `Straße` /
+    `Str.` fold live in the index settings, so the signals compare whatever
+    tokens they get and a sweep on a broken analyzer finishes cleanly with
+    lower recall. Guarded by `tests/test_gleif_analysis.py`, which builds a
+    scratch index from the committed settings and checks the German and
+    Italian forms leave no phonetic token, one name under several legal
+    forms (or `in liquidazione`) keeps identical codes, the three street
+    spellings fold together and US streets are unchanged (skipped without
+    Elasticsearch). A country sweep tuned apart from the US one would make
+    the comparisons under "German sweeps" and "Italian sweeps" measure two
+    configurations; `test_country_sweep_is_the_us_sweep_with_another_country`
     fails if anything but the country differs.
+22. **A copied step's mapping lands on the step it was copied from.** The
+    country steps' `index-mappings.json` named the US pair index, so
+    `index-map` mapped the US index and left each country's dynamically
+    mapped, with every phase logging success ("Italian sweeps"). Guarded by
+    `tests/test_mapping_target.py`: every shipped mapping file must name the
+    index its step creates, and `index-map` refuses one that does not.
 
 ## Sweeps
 
@@ -1443,7 +1496,7 @@ compare directly. Italy has more successions and is the next candidate.
 `lei-reappearance-de` and `lei-absorption-de` are the US sweeps with the
 population's `LEGAL_COUNTRY` set to `DE`. Nothing was tuned for Germany:
 `tests/test_gleif_configs.py`
-(`test_german_sweep_is_the_us_sweep_with_another_country`) fails if anything
+(`test_country_sweep_is_the_us_sweep_with_another_country`) fails if anything
 but the country differs, so the comparison below is between two countries, not
 two configurations. Their pair indexes are `lei-*-de-pairs-*`.
 
@@ -1572,9 +1625,147 @@ under 1% of it (that is how `mbh` was missed).
 **Per-country steps compose.** The German additions left every US figure
 unchanged, so a country's stop words and street rules can be added on their
 own and checked against the countries already measured. The recommendation is
-one `-xx` step per country, in order of successions (Italy next, 5,254), each
-with its stop-list check from "German stop words" and its own street-spelling
-count before its first sweep, each sweep about as long as Germany's.
+one `-xx` step per country, in order of successions, each with its stop-list
+check from "German stop words" and its own street-spelling count before its
+first sweep. Italy, the next by successions, is under "Italian sweeps".
+
+## Italian sweeps
+
+Italy has the most registered successions of any country: 5,254 among 19,859
+predecessors, 26% of them against 22% in Germany and 8% in the US.
+`lei-reappearance-it` and `lei-absorption-it` are the US sweeps with the
+population's `LEGAL_COUNTRY` set to `IT`, pinned by the same test as the German
+ones, so nothing was tuned for Italy.
+
+### What the analyzers missed
+
+**Legal forms and a status word.** 25 words, listed under "Italian stop
+words". The one that mattered is `in liquidazione`, on 21% of the population's
+names and not on their successors'.
+
+**Streets need no rule.** Italian streets are written out: of the 246,306
+Italian records with an `HQ_LOCAL`, 184,987 begin with `via`, and the
+abbreviations an Italian fold would handle are rare (`v.le` 31, `p.zza` or
+`p.za` 99, `c.so` 50, `loc.` 597). On the 5,216 registered successions with
+both streets, 1,376 match exactly (26%) and a candidate fold of those
+abbreviations, the house-number `n.` and the address `snc` (_senza numero
+civico_) would add 4. 2,609 share a city (50%). No street rule was added.
+
+**Shared addresses are not an Italian problem.** Two headquarters values are on
+300 records or more (875 records, the most shared on 512), and three legal
+addresses (1,195 records).
+
+### Before and after the stop words
+
+The baselines ran on `entities-2026.11.27-000001`, side by side, so their wall
+times overlap. The stop words then needed a reload: `entities` took
+`entities-2026.11.27-000002` (178 s, 3,508,047 documents). Every sweep was
+re-run on it, the US and German ones included, to check that the Italian words
+cost them nothing.
+
+| Run                           | Wall time    | Pairs   | `truth_links` | `truth_retrieved` | `truth_emitted` | Truncated candidate sets | Errors |
+| ----------------------------- | ------------ | ------- | ------------- | ----------------- | --------------- | ------------------------ | ------ |
+| `lei-absorption-it`, before   | 48 min 33 s  | 183,922 | 5,254         | 1,759             | 922             | 19,172                   | 0      |
+| `lei-absorption-it`, after    | 50 min 57 s  | 175,949 | 5,254         | 1,730             | 917             | 18,496                   | 0      |
+| `lei-reappearance-it`, before | 93 min 40 s  | 196,963 | 5,254         | 45                | 27              | 19,201                   | 0      |
+| `lei-reappearance-it`, after  | 103 min 17 s | 194,452 | 5,254         | 44                | 30              | 18,771                   | 0      |
+
+Three Italian predecessors have no `SHUTDOWN_DATE` and were skipped. Each run
+shared the cluster with another sweep. Per predecessor that is 0.15 s for
+absorption and 0.28 to 0.31 s for reappearance, inside the German and US range.
+
+**Recall, links by lowest score:**
+
+| Sweep, half                   | Links | Stage  | 0.35 | 0.50 | 0.60 | 0.70 | 0.80 | 0.90 | Not retrieved | Retrieved, not emitted | Truth at 0.70+ |
+| ----------------------------- | ----- | ------ | ---- | ---- | ---- | ---- | ---- | ---- | ------------- | ---------------------- | -------------- |
+| `lei-absorption-it`, tune     | 2,588 | before | 448  | 394  | 274  | 159  | 78   | 39   | 1,717         | 423                    | 159 / 4,269    |
+|                               |       | after  | 447  | 389  | 285  | 182  | 84   | 41   | 1,735         | 406                    | 182 / 4,380    |
+| `lei-absorption-it`, report   | 2,598 | before | 474  | 418  | 297  | 188  | 94   | 45   | 1,710         | 414                    | 188 / 4,016    |
+|                               |       | after  | 470  | 406  | 305  | 202  | 109  | 48   | 1,721         | 407                    | 202 / 4,186    |
+| `lei-reappearance-it`, tune   | 36    | before | 17   | 13   | 10   | 4    | 2    | 1    | 10            | 9                      | 4 / 2,881      |
+|                               |       | after  | 17   | 12   | 9    | 5    | 2    | 1    | 11            | 8                      | 5 / 1,567      |
+| `lei-reappearance-it`, report | 23    | before | 10   | 10   | 7    | 4    | 2    | 0    | 4             | 9                      | 4 / 2,982      |
+|                               |       | after  | 13   | 10   | 5    | 5    | 2    | 1    | 4             | 6                      | 5 / 1,545      |
+
+**The stop words help a little.** Report-half absorption at 0.70 went from 188
+to 202 links (7.2% to 7.8%) and at 0.80 from 94 to 109; the tune half moved the
+same way. Reappearance's pairs at 0.70 and above halved, as Germany's did,
+while its handful of links barely moved.
+
+**They cost the US and Germany almost nothing.** Every US band holds the same
+links on both halves of both sweeps; one US report-half absorption link moved
+from retrieved-not-emitted to not retrieved. German reappearance is identical
+on both halves. German absorption's bands moved by at most two links (report
+half 410 / 349 / 269 / 193 / 108 / 58 became 411 / 349 / 269 / 193 / 108 / 58),
+measured on `lei-absorption-de-pairs-2026.11.28-000002`.
+
+**Reappearance cannot work in Italy.** Only 59 of Italy's 5,254 successors were
+registered inside reappearance's window, after the shutdown; 4,709 were
+registered more than 180 days before it, and 484 have no `CREATION_DATE`. The
+same count is 53 of 1,120 in the US and 124 of 2,905 in Germany. In this
+register a successor almost always exists before its predecessor closes.
+
+**Most of Italy's links are never retrieved, and no retrieval change would
+find them.** 1,721 of 2,598 report-half absorption links (66%) never reach the
+candidate set, against 49% in Germany and 73% in the US. In a seeded sample
+of 100 never-retrieved tune-half links per country (seed 42, read locally):
+
+| Never-retrieved sample                                    | US  | IT  |
+| --------------------------------------------------------- | --- | --- |
+| Seed query never matches the successor                    | 91  | 90  |
+| Seed query matches, but the 1,000-candidate cap cuts it   | 9   | 10  |
+| No legal-name word in common, once stop words are removed | 93  | 99  |
+| Different headquarters street                             | 98  | 93  |
+
+Read row by row they are acquisitions: a closed company merged into an
+unrelated, differently named buyer, often registered decades earlier. That is
+a registered succession, but not the kind these sweeps look for, a business
+continuing under a near-identical identity, so the recall figures understate
+the sweeps on the cases they target. Raising `max_candidates` could recover
+at most the tenth the cap cuts.
+
+### Country-specific pair indexes were mapped dynamically until 2026-11-28
+
+The country steps were copied from the US directories with `index-config.json`
+renamed and `index-mappings.json` left naming the US pair index. Every German
+and Italian pair index before 2026-11-28 was therefore mapped dynamically
+(hazard 22). All four country sweeps were re-run correctly mapped on
+`entities-2026.11.27-000002`, and every measurement that exists for both is
+identical, key for key, on both halves. The German figures under "German
+sweeps" stand.
+
+The pair indexes the figures above are read from, all swept from
+`entities-2026.11.27-000002`: `lei-absorption-it-pairs-2026.11.28-000001`,
+`lei-reappearance-it-pairs-2026.11.28-000001`,
+`lei-absorption-de-pairs-2026.11.28-000002`,
+`lei-reappearance-de-pairs-2026.11.28-000001`,
+`lei-absorption-pairs-2026.11.28-000001` and
+`lei-reappearance-pairs-2026.11.28-000001`.
+
+### Three countries: one threshold does not fit them
+
+A score does not mean the same thing in each country. Truth share is truth
+pairs over all pairs in the interval, report half, absorption:
+
+| Interval  | US    | DE     | IT     | Undeclared pairs (US / DE / IT) |
+| --------- | ----- | ------ | ------ | ------------------------------- |
+| 0.70–0.80 | 0.53% | 2.88%  | 2.47%  | 2,705 / 2,793 / 3,620           |
+| 0.80–0.90 | 0.20% | 4.24%  | 20.96% | 2,446 / 1,098 / 216             |
+| 0.90+     | 2.33% | 14.57% | 38.40% | 448 / 329 / 66                  |
+
+At 0.90 an Italian pair is a registered succession 16 times as often as a US
+one. Some of that is the denominator: Italy registers 26% of its closures with
+a successor, the US 8%, so more real successions there are declared and fewer
+are left among the undeclared pairs. Whether the undeclared pairs at 0.90 are
+real successions is the question only a hand-read band sample answers, and so
+far only the US has one ("Undeclared successions by band").
+
+**The worldwide recommendation stands, country by country.** Italy needed 25
+stop words and no street rule, the additions cost the other two countries
+nothing, and its sweeps took about as long per predecessor. What Italy changes
+is which sweep to run: absorption carries every country's yield, and
+reappearance, the slower of the two, adds 5 report-half links at 0.70 in Italy
+and 21 in Germany.
 
 ## Follow-ups
 
@@ -1596,10 +1787,12 @@ count before its first sweep, each sweep about as long as Germany's.
 4. **Absorption retrieval.** 378 of the report half's 458 misses were never
    retrieved, as on the tune half ("Where the absorption links are lost").
 5. **More countries, one step each.** Germany needed 33 stop words and a
-   street fold before its sweeps were comparable, and gave six times the US
-   links at 0.70; a single worldwide sweep would take about a day per pass
-   (under "German sweeps"). Italy, with 5,254 successions, is next: profile
-   its stop words and street spellings first, then add `-it` steps.
+   street fold, Italy 25 stop words and no street rule ("German sweeps",
+   "Italian sweeps"); a single worldwide sweep would take about a day per
+   pass. Spain (1,895 successions), the Netherlands (1,533) and Sweden
+   (1,174) are next, but read a German and an Italian band sample first: the
+   undeclared pairs at 0.90 decide whether another country is worth its
+   reload, and only absorption needs adding.
 6. **Joining GLEIF to FDIC** through `FED_RSSD` or a name match, a non-goal of
    the spec.
 7. **Per-name scoring of `OTHER_NAMES`.** The name signals score the field's

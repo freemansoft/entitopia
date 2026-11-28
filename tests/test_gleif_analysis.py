@@ -104,6 +104,44 @@ def test_german_legal_forms_and_fillers_are_stopped(es_index, analyzer, name):
     assert tokens(es_index, analyzer, name) == []
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "in liquidazione",
+        "S.p.A.",
+        "SpA",
+        "S.a.s.",
+        "S.n.c.",
+        "società a responsabilità limitata semplificata",
+        "Società Cooperativa Agricola",
+        "Immobiliare Costruzioni Italia",
+        "e C. per la del",
+        "Banca",
+        "Fondazione",
+    ],
+)
+@pytest.mark.parametrize("analyzer", ["name_phonetic", "name_phonetic_bm"])
+def test_italian_legal_forms_and_fillers_are_stopped(es_index, analyzer, name):
+    assert tokens(es_index, analyzer, name) == []
+
+
+def test_italian_liquidation_suffix_keeps_the_codes(es_index):
+    # 21% of the Italian population's names end in "in liquidazione", the
+    # status a company carries while it is wound up. Its successor is
+    # registered without it, so the suffix must not change the codes. Compared
+    # as sets: the partnership form repeats the partner's name.
+    codes = {
+        frozenset(tokens(es_index, "name_phonetic", name))
+        for name in (
+            "Quuxwerk S.r.l.",
+            "Quuxwerk S.r.l. in liquidazione",
+            "Quuxwerk S.p.A.",
+            "Quuxwerk S.n.c. di Quuxwerk & C.",
+        )
+    }
+    assert len(codes) == 1, codes
+
+
 def test_german_legal_form_variants_share_phonetic_codes(es_index):
     # The distinctive word must be all that is left, so one company written
     # with two legal forms keeps identical codes.

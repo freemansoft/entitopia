@@ -175,3 +175,31 @@ def test_german_stop_list_legal_forms_are_extracted():
     } <= _values(text, "name")
     assert any(v.startswith("FROBANT E.V") for v in _values(text, "name"))
     assert any(v.startswith("Frobant Verein e.V") for v in _values(text, "name"))
+
+
+def test_italian_stop_list_legal_forms_are_extracted():
+    # The Italian legal forms added to the GLEIF stop list (GLEIF-Entities
+    # README, "Italian stop words") that the suffix list lacked, dotted and
+    # undotted, in upper and title case.
+    text = (
+        "QUUXWERK S.P.A.; ZORBLAT SPA; GLIMMER S.A.S.; WEXO SAS; FROBANT S.N.C.; "
+        "PLINDER SNC; Quuxwerk Impianti S.p.A.; Zorblat Servizi SpA; "
+        "Glimmer Trasporti S.a.s.; Wexo Fratelli S.n.c."
+    )
+    names = _values(text, "name")
+    for expected in (
+        "ZORBLAT SPA",
+        "WEXO SAS",
+        "PLINDER SNC",
+        "Zorblat Servizi SpA",
+    ):
+        assert expected in names, (expected, names)
+    for stem in (
+        "QUUXWERK S.P.A",
+        "GLIMMER S.A.S",
+        "FROBANT S.N.C",
+        "Quuxwerk Impianti S.p.A",
+        "Glimmer Trasporti S.a.s",
+        "Wexo Fratelli S.n.c",
+    ):
+        assert any(v.startswith(stem) for v in names), (stem, names)

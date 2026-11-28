@@ -243,14 +243,32 @@ _GLEIF_US_INACTIVE = {
     }
 }
 
-# The German sweeps' population is the US one with the country swapped, written
-# out rather than derived from the US literal so a change to either fails here
-# on its own.
+# The German and Italian sweeps' populations are the US one with the country
+# swapped, written out rather than derived from the US literal so a change to
+# any of them fails here on its own.
 _GLEIF_DE_INACTIVE = {
     "bool": {
         "must": [
             {"bool": {"must": [{"term": {"ENTITY_STATUS": "INACTIVE"}}]}},
             {"bool": {"must": [{"term": {"LEGAL_COUNTRY": "DE"}}]}},
+            {"bool": {"must_not": [{"bool": {"must": [{"term": {"CATEGORY": "FUND"}}]}}]}},
+            {"bool": {"must_not": [{"bool": {"must": [{"term": {"CATEGORY": "BRANCH"}}]}}]}},
+            {
+                "bool": {
+                    "must_not": [
+                        {"bool": {"must": [{"term": {"REGISTRATION_STATUS": "DUPLICATE"}}]}}
+                    ]
+                }
+            },
+        ]
+    }
+}
+
+_GLEIF_IT_INACTIVE = {
+    "bool": {
+        "must": [
+            {"bool": {"must": [{"term": {"ENTITY_STATUS": "INACTIVE"}}]}},
+            {"bool": {"must": [{"term": {"LEGAL_COUNTRY": "IT"}}]}},
             {"bool": {"must_not": [{"bool": {"must": [{"term": {"CATEGORY": "FUND"}}]}}]}},
             {"bool": {"must_not": [{"bool": {"must": [{"term": {"CATEGORY": "BRANCH"}}]}}]}},
             {
@@ -293,6 +311,8 @@ _SHIPPED_QUERIES = {
     "GLEIF-Entities/configuration/lei-reappearance": _GLEIF_US_INACTIVE,
     "GLEIF-Entities/configuration/lei-absorption-de": _GLEIF_DE_INACTIVE,
     "GLEIF-Entities/configuration/lei-reappearance-de": _GLEIF_DE_INACTIVE,
+    "GLEIF-Entities/configuration/lei-absorption-it": _GLEIF_IT_INACTIVE,
+    "GLEIF-Entities/configuration/lei-reappearance-it": _GLEIF_IT_INACTIVE,
 }
 
 
