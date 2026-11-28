@@ -1,5 +1,5 @@
 {
-  "index": "lei-absorption-pairs-{now/d}-000001",
+  "index": "lei-absorption-de-pairs-{now/d}-000001",
   "mappings": {
     "properties": {
       "total_score": {

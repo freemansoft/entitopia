@@ -1,5 +1,5 @@
 {
-  "index": "lei-reappearance-pairs-{now/d}-000001",
+  "index": "lei-reappearance-de-pairs-{now/d}-000001",
   "mappings": {
     "properties": {
       "total_score": {
