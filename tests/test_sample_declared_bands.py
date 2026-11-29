@@ -8,6 +8,12 @@ their "how many look real" figure is a guess. And a sample written outside a
 and addresses of entities the matcher paired, which the repo must never carry.
 These tests pin a per-interval cap, a separate undated stratum, a seed-stable
 draw, and the refusal of any other output path.
+
+Labels add two more. A reader who asks to skip labelled pairs must not get a
+sample that still holds one, because the labels mark related companies (a fund
+series, a holding company) that would be judged as if they were successions.
+And a draw with no label filter must stay exactly what it was, or a sample
+drawn before labels existed cannot be reproduced from its seed.
 """
 
 import importlib.util
@@ -77,6 +83,7 @@ def test_per_band_cap_and_seed_stable():
         "declared",
         "total_score",
         "gap_days",
+        "labels",
         "predecessor",
         "successor",
         "verdict",
@@ -195,3 +202,68 @@ def test_half_selects_only_that_half():
     keyless = [{**_pair("x", 0.95), "predecessor": {}}]
     with pytest.raises(ValueError):
         script.select_half(keyless, "predecessor", "report")
+
+
+def _labelled(pair_id, labels, score=0.95):
+    pair = _pair(pair_id, score)
+    if labels is not None:
+        pair["labels"] = labels
+    return pair
+
+
+def _label_pool():
+    return [
+        _labelled("plain-1", None),
+        _labelled("plain-2", []),
+        _labelled("series-1", ["gleif-name-series"]),
+        _labelled("series-2", ["gleif-name-series", "other"]),
+        _labelled("other-1", ["other"]),
+        _labelled("bare-string", "gleif-name-series"),
+    ]
+
+
+def _ids(pairs):
+    return {pair["_id"] for pair in pairs}
+
+
+def test_skip_labeled_keeps_no_labelled_pair():
+    kept = script.filter_by_label(_label_pool(), skip_labeled=True, label=None)
+    assert _ids(kept) == {"plain-1", "plain-2"}
+
+
+def test_label_keeps_only_pairs_carrying_it():
+    kept = script.filter_by_label(_label_pool(), skip_labeled=False, label="gleif-name-series")
+    assert _ids(kept) == {"series-1", "series-2", "bare-string"}
+
+
+def test_a_string_labels_value_is_one_label_not_characters():
+    pool = [_labelled("bare-string", "gleif-name-series")]
+    assert script.filter_by_label(pool, False, "g") == []
+    assert _ids(script.filter_by_label(pool, False, "gleif-name-series")) == {"bare-string"}
+    assert script.filter_by_label(pool, True, None) == []
+
+
+def test_no_filter_draws_exactly_what_it_did_before_labels():
+    pool = _pool()
+    unfiltered = sample_bands(pool, DEFAULT_BANDS, 5, 42)
+    through_filter = sample_bands(
+        script.filter_by_label(pool, skip_labeled=False, label=None), DEFAULT_BANDS, 5, 42
+    )
+    assert [r["_id"] for r in through_filter] == [r["_id"] for r in unfiltered]
+
+
+def test_rows_carry_labels_empty_when_the_pair_has_none():
+    rows = sample_bands(_label_pool(), DEFAULT_BANDS, 10, 1)
+    by_id = {row["_id"]: row["labels"] for row in rows}
+    assert by_id["plain-1"] == []
+    assert by_id["series-2"] == ["gleif-name-series", "other"]
+    assert by_id["bare-string"] == ["gleif-name-series"]
+
+
+def test_the_two_label_flags_are_mutually_exclusive(monkeypatch):
+    monkeypatch.setattr(
+        "sys.argv", ["x", "--skip-labeled", "--label", "gleif-name-series"]
+    )
+    with pytest.raises(SystemExit) as stop:
+        script.main()
+    assert stop.value.code == 2

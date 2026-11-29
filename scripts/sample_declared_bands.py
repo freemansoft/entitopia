@@ -37,6 +37,7 @@ from utils.declared_measure import (
     DEFAULT_BANDS,
     VERDICTS,
     candidate_undated,
+    pair_labels,
     sample_bands,
     step_is_dated,
 )
@@ -172,6 +173,22 @@ def select_half(pairs, side, half):
     return kept
 
 
+def filter_by_label(pairs, skip_labeled, label):
+    """Narrow the pool by label so a review reads only unrelated or only related pairs.
+
+    Labels mark related companies (a fund series, a holding company), not
+    successions: reading with them skipped judges the pairs that could be real
+    successions, and reading only one label audits that rule. With neither
+    option the pool is returned untouched, so a draw made before labels
+    existed is reproduced from its seed.
+    """
+    if skip_labeled:
+        return [pair for pair in pairs if not pair_labels(pair)]
+    if label is not None:
+        return [pair for pair in pairs if label in pair_labels(pair)]
+    return pairs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project")
@@ -185,6 +202,11 @@ def main():
         choices=("tune", "report"),
         help="Draw only from this half of predecessors; default both",
     )
+    labels = parser.add_mutually_exclusive_group()
+    labels.add_argument(
+        "--skip-labeled", action="store_true", help="Leave out pairs carrying any label"
+    )
+    labels.add_argument("--label", help="Draw only pairs carrying this label")
     parser.add_argument("--out", help="Default: <project>/data/review/<step>-sample.jsonl")
     parser.add_argument("--count", help="Print verdict counts per band from this file")
     parser.add_argument("--host", default="http://localhost:9200")
@@ -209,7 +231,9 @@ def main():
 
     es = Elasticsearch(args.host)
     scanned = read_pair_sources(es, args.index, cand_side, step_is_dated(config))
-    pairs = select_half(scanned, side, args.half)
+    pairs = filter_by_label(
+        select_half(scanned, side, args.half), args.skip_labeled, args.label
+    )
     rows = sample_bands(pairs, DEFAULT_BANDS, args.per_band, args.seed, args.declared)
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -219,9 +243,14 @@ def main():
     drawn = {}
     for row in rows:
         drawn[row["band"]] = drawn.get(row["band"], 0) + 1
+    label_filter = (
+        "skipping labelled pairs"
+        if args.skip_labeled
+        else "label {}".format(args.label) if args.label else "no label filter"
+    )
     print(
-        "scanned {} pairs from {}, {} in half {}".format(
-            len(scanned), args.index, len(pairs), args.half or "both"
+        "scanned {} pairs from {}, {} in half {}, {}".format(
+            len(scanned), args.index, len(pairs), args.half or "both", label_filter
         )
     )
     print("wrote {} {} pairs to {}: {}".format(len(rows), args.declared, out, drawn))

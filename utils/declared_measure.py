@@ -294,6 +294,17 @@ def gap_histogram(links: list[LinkOutcome], edges=_GAP_EDGES) -> dict:
     return counts
 
 
+def pair_labels(pair: dict) -> list[str]:
+    """A pair's labels as a list, whatever shape the index stored them in.
+
+    A single label can arrive as a bare string; iterating that would read it as
+    characters, so a filter for one label would match nothing and a filter that
+    skips labelled pairs would let it through. Absent means no label fired.
+    """
+    labels = pair.get("labels") or []
+    return [labels] if isinstance(labels, str) else list(labels)
+
+
 def sample_bands(
     pairs: list[dict],
     bands: tuple[float, ...],
@@ -337,6 +348,9 @@ def sample_bands(
                 "declared": pair.get("declared", "none"),
                 "total_score": pair["total_score"],
                 "gap_days": pair.get("gap_days"),
+                # Lets a reviewer see why a pair is called related; never
+                # changes the pair's declared tag.
+                "labels": pair_labels(pair),
             }
             row.update({k: v for k, v in pair.items() if isinstance(v, dict)})
             # null, never a default: a filled value reads as an answer nobody gave.
