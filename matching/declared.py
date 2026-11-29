@@ -14,7 +14,10 @@ against the index mapping by utils/config_liveness.py.
 Every other rule tests a link the registrar records. A `name-variant` rule
 tests the two names instead, so it is only a guess that the resemblance has an
 innocent reason (a fund series, a holding vehicle). It may therefore only
-explain, never declare truth.
+label: write its name into the pair's `labels`, which a reader can filter on,
+and leave the tag alone. An `explains` version was measured and rejected,
+because the same name shapes mark mergers inside one group, and hiding those
+would hide the unregistered successions they stand for.
 """
 
 import hashlib
@@ -24,7 +27,11 @@ from dataclasses import dataclass
 from matching.documents import EntityDoc, ScoringContext
 from matching.name_variants import differ_only_by_variants, fold_words, remove_phrases
 
+# The tag order `classify` walks; truth first so it outranks explains.
 ROLES = ("truth", "explains")
+# Outside ROLES because a label is never a tag: `classify` must not see it.
+LABEL_ROLE = "label"
+LOADABLE_ROLES = (*ROLES, LABEL_ROLE)
 KINDS = ("key", "shared", "name-variant")
 
 
@@ -118,13 +125,20 @@ def _refuse_bad_name_variant(raw, reverse: bool) -> None:
     """Fail at load on a name-variant rule that could not behave as written.
 
     Each refusal names a rule that would otherwise run quietly wrong: truth
-    from a name guess, an undirected flag, no town gate (every shared name word
-    fires), no variants (fires on nothing), or a pattern that never compiles.
+    from a name guess, a tag that hides group-internal mergers, an undirected
+    flag, no town gate (every shared name word fires), no variants (fires on
+    nothing), or a pattern that never compiles.
     """
     if raw.role == "truth":
         raise ValueError(
             "declared_links rule {!r}: a name-variant rule cannot be truth; "
             "a name resemblance is not a registered succession".format(raw.name)
+        )
+    if raw.role != LABEL_ROLE:
+        raise ValueError(
+            "declared_links rule {!r}: a name-variant rule may only label; a "
+            "name shape cannot tell a related company from a merger inside one "
+            "group, so a tag would hide successions".format(raw.name)
         )
     if reverse:
         raise ValueError(
@@ -209,10 +223,10 @@ class DeclaredLinks:
         rules = []
         for raw in block.rules:
             reverse = bool(getattr(raw, "reverse", False))
-            if raw.role not in ROLES or raw.kind not in KINDS:
+            if raw.role not in LOADABLE_ROLES or raw.kind not in KINDS:
                 raise ValueError(
                     "declared_links rule {!r}: role must be one of {} and kind "
-                    "one of {}".format(raw.name, ROLES, KINDS)
+                    "one of {}".format(raw.name, LOADABLE_ROLES, KINDS)
                 )
             if raw.kind == "name-variant":
                 _refuse_bad_name_variant(raw, reverse)
@@ -254,6 +268,20 @@ class DeclaredLinks:
                 if rule.role == role and rule_fires(rule, pred, cand, ctx):
                     return role, rule.name
         return "none", None
+
+    def labels(self, pred: EntityDoc, cand: EntityDoc, ctx) -> list[str]:
+        """Every label rule that fires on a pair, in rule order.
+
+        Separate from `classify` so a label can never change a tag, and
+        computed on every pair, truth included: the measurement counts the
+        registered successions that carry a label, which is what a reader who
+        skips labelled pairs would miss.
+        """
+        return [
+            rule.name
+            for rule in self.rules
+            if rule.role == LABEL_ROLE and rule_fires(rule, pred, cand, ctx)
+        ]
 
     def has_truth_rules(self) -> bool:
         """Whether recall can be counted at all, for the sweep's no-truth guard.

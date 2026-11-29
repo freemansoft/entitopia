@@ -1,11 +1,17 @@
-"""A name-variant rule tags two differently named records as related.
+"""A name-variant rule labels two differently named records as related.
 
 Failure prevented: a related-by-name rule that fires on a legal-form change or
-on an identical name tags an undeclared real succession `explains`. That
-removes it from the only list where a person would find it, while every phase
-still logs success. These tests pin what must not fire (a legal-form change,
-identical names, another town, no town, a name made only of variant words) as
-firmly as what must.
+on an identical name labels an undeclared real succession as related, and a
+reader who skips labelled pairs never sees it, while every phase still logs
+success. These tests pin what must not fire (a legal-form change, identical
+names, another town, no town, a name made only of variant words) as firmly as
+what must.
+
+A second failure: the rule was first written with role `explains`, which takes
+the pair off the reading list. A name shape cannot tell a related company from
+a merger inside one group, so that version would have hidden successions. The
+tests pin that a name-variant rule may only label, and that a label never
+changes the pair's tag.
 
 Names are invented (ZORVEK); no fixture may name a real company.
 """
@@ -21,7 +27,7 @@ CTX = ScoringContext()
 LEGAL_FORMS = ["gmbh", "ag", "s.r.l.", "spa", "s.p.a.", "in liquidazione", "co", "kg"]
 SERIES = {
     "name": "series",
-    "role": "explains",
+    "role": "label",
     "kind": "name-variant",
     "field": "LEGAL_NAME",
     "same_field": "HQ_CITY",
@@ -29,7 +35,7 @@ SERIES = {
 }
 ROLE = {
     "name": "role",
-    "role": "explains",
+    "role": "label",
     "kind": "name-variant",
     "field": "LEGAL_NAME",
     "same_field": "HQ_CITY",
@@ -54,20 +60,17 @@ def pair(a, b, city_a="Berlin", city_b="Berlin"):
     return EntityDoc("L1", left), EntityDoc("L2", right)
 
 
-def classify(a, b, *rules, **kw):
+def labels(a, b, *rules, **kw):
     pred, cand = pair(a, b, **kw)
-    return links(*(rules or (SERIES, ROLE))).classify(pred, cand, CTX)
+    return links(*(rules or (SERIES, ROLE))).labels(pred, cand, CTX)
 
 
-def test_series_names_in_one_town_are_explained():
-    assert classify("ZORVEK Fund II GmbH", "ZORVEK Fund III GmbH") == (
-        "explains",
-        "series",
-    )
+def test_series_names_in_one_town_are_labelled():
+    assert labels("ZORVEK Fund II GmbH", "ZORVEK Fund III GmbH") == ["series"]
 
 
-def test_role_word_names_in_one_town_are_explained():
-    assert classify("ZORVEK GmbH", "ZORVEK Holding GmbH") == ("explains", "role")
+def test_role_word_names_in_one_town_are_labelled():
+    assert labels("ZORVEK GmbH", "ZORVEK Holding GmbH") == ["role"]
 
 
 @pytest.mark.parametrize(
@@ -81,22 +84,18 @@ def test_role_word_names_in_one_town_are_explained():
     ],
 )
 def test_legal_form_change_is_not_a_variant(a, b):
-    assert classify(a, b) == ("none", None)
+    assert labels(a, b) == []
 
 
-def test_other_town_is_not_explained():
-    got = classify("ZORVEK GmbH", "ZORVEK Holding GmbH", city_b="Hamburg")
-    assert got == ("none", None)
+def test_other_town_is_not_labelled():
+    assert labels("ZORVEK GmbH", "ZORVEK Holding GmbH", city_b="Hamburg") == []
 
 
 def test_blank_or_missing_town_never_fires():
-    assert classify("ZORVEK GmbH", "ZORVEK Holding GmbH", city_a="", city_b="") == (
-        "none",
-        None,
-    )
+    assert labels("ZORVEK GmbH", "ZORVEK Holding GmbH", city_a="", city_b="") == []
     left = EntityDoc("L1", {"LEGAL_NAME": "ZORVEK GmbH"})
     right = EntityDoc("L2", {"LEGAL_NAME": "ZORVEK Holding GmbH"})
-    assert links(SERIES, ROLE).classify(left, right, CTX) == ("none", None)
+    assert links(SERIES, ROLE).labels(left, right, CTX) == []
 
 
 @pytest.mark.parametrize(
@@ -114,31 +113,54 @@ def test_name_of_only_variant_words_never_fires(rule, a, b):
     # The pair under the series rule is `II` against `III`, not the brief's
     # `Holding` pair: `holding` is a role word, so the series rule rightly keeps
     # it as a base word and `Holding GmbH`/`Holding II GmbH` is a series pair.
-    assert classify(a, b, rule) == ("none", None)
+    assert labels(a, b, rule) == []
 
 
 def test_accents_and_case_fold_together():
     pred, cand = pair("Società ZORVEK Holding", "SOCIETA ZORVEK")
-    got = links(ROLE, legal_forms=[*LEGAL_FORMS, "societa"]).classify(pred, cand, CTX)
-    assert got[0] == "explains"
+    got = links(ROLE, legal_forms=[*LEGAL_FORMS, "societa"]).labels(pred, cand, CTX)
+    assert got == ["role"]
 
 
 def test_list_valued_name_is_read():
     pred = EntityDoc("L1", {"LEGAL_NAME": ["ZORVEK Holding GmbH"], "HQ_CITY": "Berlin"})
     cand = EntityDoc("L2", {"LEGAL_NAME": "ZORVEK GmbH", "HQ_CITY": "Berlin"})
-    assert links(ROLE).classify(pred, cand, CTX)[0] == "explains"
+    assert links(ROLE).labels(pred, cand, CTX) == ["role"]
 
 
-def test_truth_still_outranks_a_name_variant():
+def test_a_label_never_changes_the_tag():
+    """A label is written beside the tag, never instead of it.
+
+    If a firing label rule changed `declared`, the pair would leave the reading
+    list exactly as the rejected `explains` version did. A registered
+    succession must keep its label too, since counting labelled truth pairs is
+    how the measurement shows what a reader skipping labels would miss.
+    """
+    pred, cand = pair("ZORVEK GmbH", "ZORVEK Holding GmbH")
+    only_label = links(ROLE)
+    assert only_label.classify(pred, cand, CTX) == ("none", None)
+    assert only_label.labels(pred, cand, CTX) == ["role"]
+
     pred = EntityDoc(
         "L1",
         {"LEGAL_NAME": "ZORVEK GmbH", "HQ_CITY": "Berlin", "SUCCESSOR_LEI": "L2"},
     )
-    cand = EntityDoc(
-        "L2", {"LEGAL_NAME": "ZORVEK Holding GmbH", "HQ_CITY": "Berlin"}
-    )
-    got = links(ROLE, SUCCESSOR).classify(pred, cand, CTX)
-    assert got == ("truth", "successor")
+    with_truth = links(ROLE, SUCCESSOR)
+    assert with_truth.classify(pred, cand, CTX) == ("truth", "successor")
+    assert with_truth.labels(pred, cand, CTX) == ["role"]
+
+
+def test_labels_come_in_rule_order():
+    # Config order, so a pair's labels are the same on every run and a reader
+    # filtering on one label sees a stable list.
+    both = {**ROLE, "name": "role-2"}
+    pred, cand = pair("ZORVEK GmbH", "ZORVEK Holding GmbH")
+    assert links(both, ROLE).labels(pred, cand, CTX) == ["role-2", "role"]
+
+
+def test_a_name_variant_rule_cannot_explain():
+    with pytest.raises(ValueError, match=r"'role'.*may only label"):
+        links({**ROLE, "role": "explains"})
 
 
 @pytest.mark.parametrize(
@@ -168,8 +190,8 @@ def test_liveness_reports_missing_same_field():
 
 
 def test_town_folds_case_and_accents():
-    got = classify("ZORVEK GmbH", "ZORVEK Holding GmbH", city_a="München", city_b="MUNCHEN")
-    assert got == ("explains", "role")
+    got = labels("ZORVEK GmbH", "ZORVEK Holding GmbH", city_a="München", city_b="MUNCHEN")
+    assert got == ["role"]
 
 
 @pytest.mark.parametrize("entry", ["holding company", "...", ""], ids=["two", "none", "blank"])

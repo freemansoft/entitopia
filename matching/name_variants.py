@@ -3,8 +3,8 @@
 Some undeclared pairs are not successions at all: a fund series (`<FUND-A> II`
 beside `<FUND-A> III`) or a company beside its own holding vehicle. Their names
 differ only by a series token or a role word, so a rule that can say so lets
-the sweep tag them `explains` instead of leaving them on the list a person
-reads. These helpers exist so that judgement is made on folded words, not raw
+the sweep label them, and a person reading the list can choose to skip them.
+These helpers exist so that judgement is made on folded words, not raw
 strings, and so a legal-form change can never be mistaken for a variant.
 """
 

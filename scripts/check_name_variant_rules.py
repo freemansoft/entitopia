@@ -1,18 +1,20 @@
-"""Show what the name-variant rules would tag, without a re-sweep.
+"""Show what the name-variant rules would label, without a re-sweep.
 
     .venv/bin/python scripts/check_name_variant_rules.py \\
         --project GLEIF-Entities --step lei-absorption \\
         --index lei-absorption-pairs-000001 --half tune
 
-A name-variant rule tags two differently named records as related, which moves
-an undeclared pair off the list a person reads. Re-sweeping to find out what a
+A name-variant rule labels two differently named records as related, and a
+reader who skips labelled pairs never sees them. Re-sweeping to find out what a
 rule does costs hours; this counts it against pairs already in an index, per
 rule, by the pair's current declared tag and score band.
 
-The `truth` column is the point. `classify` lets truth outrank explains, so a
-registered succession the rule also fires on shows up nowhere in a sweep's
-tags. Those hits are the only measurable stand-in for the undeclared real
-successions the rule would bury, so an operator needs them counted separately.
+The `truth` column is the point. It counts registered successions the rule
+fires on, the only measurable stand-in for the undeclared real successions a
+reader skipping labels would miss. The same count is why the rules label rather
+than explain: an `explains` rule would have hidden those successions, and
+`classify` letting truth outrank explains would have kept that out of any
+sweep's tags.
 
 With --review the rows come from a local hand-review file and are counted by
 verdict instead, which shows how many pairs a reviewer judged real the rule

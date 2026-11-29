@@ -1185,6 +1185,9 @@ class PhaseEntityMatch:
             document["declared"] = declared
             if declared_by:
                 document["declared_by"] = declared_by
+            labels = self.declared_links.labels(pred, succ, self.scoring_context)
+            if labels:
+                document["labels"] = labels
         if provenance.source_alias:
             document["source_alias"] = provenance.source_alias
         if provenance.analysis_fingerprint:

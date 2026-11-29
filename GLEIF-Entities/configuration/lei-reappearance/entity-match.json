@@ -216,10 +216,10 @@
       },
       {
         "name": "gleif-name-series",
-        "role": "explains",
+        "role": "label",
         "kind": "name-variant",
         "field": "LEGAL_NAME",
-        "same_field": "HQ_CITY",
+        "same_field": "HQ_LOCAL",
         "variant_regex": "\\d+[a-z]?|[ivx]+|[a-z]",
         "variant_words": [
           "one",
@@ -242,10 +242,10 @@
       },
       {
         "name": "gleif-name-role-word",
-        "role": "explains",
+        "role": "label",
         "kind": "name-variant",
         "field": "LEGAL_NAME",
-        "same_field": "HQ_CITY",
+        "same_field": "HQ_LOCAL",
         "variant_words": [
           "holding",
           "holdings",

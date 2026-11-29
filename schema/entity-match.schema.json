@@ -333,6 +333,11 @@
           "default": false,
           "description": "True only when the truth rules cover every real succession in the data. Precision needs it, because precision counts an undeclared pair as a false match, and otherwise an unlinked pair may be a real succession the data does not record. Recall needs only the truth rules."
         },
+        "legal_forms": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Legal forms, for example gmbh or llc, that name-variant rules remove before comparing two names, so a change of legal form alone is never read as a variant. Shared by every name-variant rule. Kept apart from the index's stop list, which also removes role words and series tokens and would make every role-word pair look identical."
+        },
         "rules": {
           "type": "array",
           "minItems": 1,
@@ -341,14 +346,17 @@
             "additionalProperties": false,
             "required": ["name", "role", "kind", "field"],
             "properties": {
-              "name": { "type": "string", "description": "Written onto the pair as declared_by." },
+              "name": {
+                "type": "string",
+                "description": "Written onto the pair as declared_by, or into its labels list for a label rule."
+              },
               "role": {
-                "enum": ["truth", "explains"],
-                "description": "truth: a recorded succession, counted toward recall. Must be a forward key rule (kind key, no reverse), because recall counts only the targets a predecessor names itself; a shared or reverse truth rule is refused at load. explains: a recorded relationship that is not a succession; keeps the pair out of the findings."
+                "enum": ["truth", "explains", "label"],
+                "description": "truth: a recorded succession, counted toward recall. Must be a forward key rule (kind key, no reverse), because recall counts only the targets a predecessor names itself; a shared or reverse truth rule is refused at load. explains: a recorded relationship that is not a succession; keeps the pair out of the findings. label: writes the rule's name into the pair's labels list and never changes its tag, so the pair stays on the reading list and a reader can choose to skip it. A name-variant rule must be label."
               },
               "kind": {
-                "enum": ["key", "shared"],
-                "description": "key: a value at field on one side equals the other side's entity key. shared: both sides carry the same non-ignored value at field."
+                "enum": ["key", "shared", "name-variant"],
+                "description": "key: a value at field on one side equals the other side's entity key. shared: both sides carry the same non-ignored value at field. name-variant: the two names at field differ only by the rule's variant words, at the same location; a legal-form change or an identical name never fires it."
               },
               "field": {
                 "type": "string",
@@ -356,7 +364,21 @@
               },
               "reverse": {
                 "type": "boolean",
-                "description": "Key rules with role explains only. Reads field on the candidate and compares it with the predecessor's key. Rejected on a shared rule, where it would be silently ignored, and on a truth rule, whose targets recall could not count."
+                "description": "Key rules with role explains or label only. Reads field on the candidate and compares it with the predecessor's key. Rejected on a shared rule, where it would be silently ignored, and on a truth rule, whose targets recall could not count."
+              },
+              "same_field": {
+                "type": "string",
+                "description": "Name-variant rules only, and required there. The location field both sides must share, so two unrelated companies with a common name word are not labelled related. Checked against the index mapping by config_liveness."
+              },
+              "variant_words": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" },
+                "description": "Name-variant rules only. Whole words whose presence or absence the rule ignores, such as role words (holding, management) or number words. Each must fold to exactly one word, or it could never match."
+              },
+              "variant_regex": {
+                "type": "string",
+                "description": "Name-variant rules only. A pattern for whole words to ignore, for numbers, Roman numerals and single letters. A name-variant rule needs this or variant_words."
               }
             }
           }

@@ -193,6 +193,24 @@ def test_untagged_pair_has_declared_none_and_no_rule():
     assert "declared_by" not in doc
 
 
+def test_pair_document_carries_labels_beside_the_tag():
+    # A label rule that fires is written to the pair without touching declared,
+    # so the pair stays on the reading list and the reader can filter on it.
+    label = {"name": "same-cert", "role": "label", "kind": "key", "field": "NEWCERT"}
+    doc = _action(links(label))
+    assert doc["labels"] == ["same-cert"]
+    assert doc["declared"] == "none"
+    assert "declared_by" not in doc
+
+
+def test_pair_document_without_a_firing_label_has_no_labels_key():
+    # Absent rather than empty, as declared_by is, so "has labels" is one
+    # exists query and an unlabelled pair is not stored with a placeholder.
+    label = {"name": "chain", "role": "label", "kind": "key", "field": "ULTCERT"}
+    assert "labels" not in _action(links(SUCCESSOR, label))
+    assert "labels" not in _action(None)
+
+
 def test_tagging_without_a_scoring_context_fails_loudly():
     """Tagging with no context would let ignored placeholders fire.
 

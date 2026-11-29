@@ -115,51 +115,54 @@ def test_only_truth_rule_is_the_successor(step):
     assert block.complete_truth is False
 
 
-# Location key the name-variant rules read as "same town". A later measurement
-# may move the rules to HQ_LOCAL; only this constant then changes.
-NAME_VARIANT_LOCATION = "HQ_CITY"
+# Location key the name-variant rules read as "same place": street line and
+# town, which keeps most of the related rows the town alone catches while
+# labelling fewer unrelated pairs. Only this constant changes if that moves.
+NAME_VARIANT_LOCATION = "HQ_LOCAL"
 
 
 @pytest.mark.parametrize(
     ("left", "right", "expected"),
     [
-        ("ZORVEK Fund II", "ZORVEK Fund III", "gleif-name-series"),
-        ("ZORVEK GmbH", "ZORVEK Holding GmbH", "gleif-name-role-word"),
-        ("ZORVEK GmbH", "ZORVEK AG", None),
-        ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", None),
+        ("ZORVEK Fund II", "ZORVEK Fund III", ["gleif-name-series"]),
+        ("ZORVEK GmbH", "ZORVEK Holding GmbH", ["gleif-name-role-word"]),
+        ("ZORVEK GmbH", "ZORVEK AG", []),
+        ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", []),
         # Stiftung and Trust are legal forms, not role words: a swap between
-        # them and a company form is a re-registration and must stay untagged.
-        ("ZORVEK Stiftung", "ZORVEK GmbH", None),
-        ("ZORVEK Trust", "ZORVEK LLC", None),
+        # them and a company form is a re-registration and must stay unlabelled.
+        ("ZORVEK Stiftung", "ZORVEK GmbH", []),
+        ("ZORVEK Trust", "ZORVEK LLC", []),
         # Accepted deliberately: the names differ by a role word, whatever the
         # legal forms do.
-        ("ZORVEK GmbH", "ZORVEK Holding AG", "gleif-name-role-word"),
+        ("ZORVEK GmbH", "ZORVEK Holding AG", ["gleif-name-role-word"]),
     ],
 )
 @pytest.mark.parametrize("step", SWEEPS)
-def test_name_variant_rules_tag_related_names_and_spare_legal_form_changes(
+def test_name_variant_rules_label_related_names_and_spare_legal_form_changes(
     step, left, right, expected
 ):
-    """Guards the shipped name-variant word lists against hiding a succession.
+    """Guards the shipped name-variant word lists and their role.
 
-    The two rules tag same-town pairs whose names differ only by a series
-    number or a role word as explained, which removes them from the hand-read
-    list. A legal-form change (GmbH to AG, or dropping "in liquidazione") is
-    how a company re-registers after a restructuring, so it must stay
-    untagged. A list edit that put a legal form into a variant list, or that
-    let an identical name fire, would silently hide real successions while
-    every phase logged success. Names are invented.
+    The two rules label same-place pairs whose names differ only by a series
+    number or a role word, so a reader can choose to skip them. A legal-form
+    change (GmbH to AG, or dropping "in liquidazione") is how a company
+    re-registers after a restructuring, so it must stay unlabelled. A list
+    edit that put a legal form into a variant list, or that let an identical
+    name fire, would quietly label real successions as related. The rules
+    must also leave the tag alone: `explains` would take every such pair off
+    the reading list, group-internal mergers included, while every phase
+    logged success. Names are invented.
     """
     links = DeclaredLinks.from_config(_load(step))
 
     def doc(key, name):
-        return EntityDoc(key, {"LEGAL_NAME": name, NAME_VARIANT_LOCATION: "ZORVEKSTADT"})
+        return EntityDoc(
+            key, {"LEGAL_NAME": name, NAME_VARIANT_LOCATION: "1 ZORVEKWEG ZORVEKSTADT"}
+        )
 
-    role, rule = links.classify(doc("K1", left), doc("K2", right), ScoringContext())
-    if expected is None:
-        assert (role, rule) == ("none", None)
-    else:
-        assert (role, rule) == ("explains", expected)
+    pred, cand = doc("K1", left), doc("K2", right)
+    assert links.labels(pred, cand, ScoringContext()) == expected
+    assert links.classify(pred, cand, ScoringContext()) == ("none", None)
 
 
 @pytest.mark.parametrize("step", SWEEPS)
