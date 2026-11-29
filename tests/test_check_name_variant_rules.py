@@ -12,9 +12,11 @@ Names are invented (ZORVEK, TALMIRA); no fixture may name a real company.
 
 import dataclasses
 
+import pytest
+
 from matching.declared import DeclaredLinks, split_half
 from matching.documents import ScoringContext
-from scripts.check_name_variant_rules import BANDS, count_hits
+from scripts.check_name_variant_rules import BANDS, attach_field, count_hits
 from tests.test_declared_links import ns
 from tests.test_name_variant_rule import LEGAL_FORMS, SERIES
 
@@ -109,3 +111,55 @@ def test_review_rows_count_by_verdict():
     row["verdict"] = "real"
     got = count_hits([row], rules(SERIES), CTX, "tune", tag_field="verdict")
     assert got == {"series": {"real": {"0.80-0.90": 1}}}
+
+
+class _FakeEs:
+    """Answers mget from a dict and records which index each call named."""
+
+    def __init__(self, stored):
+        self.stored = stored
+        self.indexes = []
+
+    def mget(self, index, ids, source_includes):
+        self.indexes.append(index)
+        docs = []
+        for i in ids:
+            if (index, i) in self.stored:
+                docs.append({"_id": i, "found": True, "_source": self.stored[(index, i)]})
+            else:
+                docs.append({"_id": i, "found": False})
+        return {"docs": docs}
+
+
+def _bare(key):
+    pair = make_pair(key, "ZORVEK 1", "ZORVEK 2", 0.8, "none")
+    for side in ("predecessor", "successor"):
+        del pair[side]["HQ_LOCAL"]
+    return pair
+
+
+def test_attach_field_counts_missing_sides():
+    """A document absent from the index is counted, never silently skipped."""
+    pair = _bare("ZZZZM1")
+    stored = {("idx", "ZZZZM1"): {"HQ_LOCAL": "ZORVEK-STRASSE 1"}}
+    missing = attach_field(_FakeEs(stored), [pair], "HQ_LOCAL", "idx")
+    assert missing == 1
+    assert pair["predecessor"]["HQ_LOCAL"] == "ZORVEK-STRASSE 1"
+    assert "HQ_LOCAL" not in pair["successor"]
+
+
+def test_attach_field_review_row_uses_default_index():
+    """A row with no source_index is looked up in the step config's index."""
+    review = _bare("ZZZZM2")
+    own = _bare("ZZZZM3")
+    own["source_index"] = "other"
+    es = _FakeEs({})
+    attach_field(es, [review, own], "HQ_LOCAL", "default-idx")
+    assert sorted(es.indexes) == ["default-idx", "other"]
+
+
+def test_row_without_score_is_refused():
+    pair = _bare("ZZZZM4")
+    del pair["total_score"]
+    with pytest.raises(SystemExit):
+        count_hits([pair], rules(SERIES), CTX, None)

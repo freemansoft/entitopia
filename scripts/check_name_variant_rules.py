@@ -72,6 +72,9 @@ def count_hits(pairs, rules, ctx, half, same_field=None, tag_field="declared"):
         pred = EntityDoc(str(pair["predecessor"]["entity_key"]), pair["predecessor"])
         cand = EntityDoc(str(pair["successor"]["entity_key"]), pair["successor"])
         tag = pair.get(tag_field) or ("unreviewed" if tag_field == "verdict" else "none")
+        if pair.get("total_score") is None:
+            # Named without the row's contents: a review row holds real names.
+            raise SystemExit("a pair row has no total_score; refusing to band it")
         band = band_of(pair["total_score"])
         for rule in rules:
             if rule_fires(rule, pred, cand, ctx):
@@ -113,6 +116,11 @@ def attach_field(es, pairs, field, default_index):
     it missing on every side and fire nothing, which reads as "the street rule
     is stricter" rather than "no data". It is fetched from the pair's own
     source_index, or for a review row, which has none, from the step's.
+
+    Returns how many sides could not be filled (document or field absent). The
+    caller prints it: without it a wrong or aliased index leaves the field
+    missing on those sides, and the override fires nothing, which is
+    indistinguishable from "the streets differ".
     """
     wanted = {}
     for pair in pairs:
@@ -128,12 +136,16 @@ def attach_field(es, pairs, field, default_index):
             for doc in response["docs"]:
                 if doc.get("found"):
                     found[(index, doc["_id"])] = doc["_source"].get(field)
+    missing = 0
     for pair in pairs:
         index = pair.get("source_index") or default_index
         for side in ("predecessor", "successor"):
             value = found.get((index, str(pair[side]["entity_key"])))
-            if value is not None:
+            if value is None:
+                missing += 1
+            else:
                 pair[side][field] = value
+    return missing
 
 
 def main():
@@ -153,6 +165,15 @@ def main():
     config = file_utils.load_from_file(str(path))
     if config is None:
         raise SystemExit("No entity-match.json for {}/{}".format(args.project, args.step))
+    mode = getattr(config.population, "mode", "lifecycle")
+    if mode != "lifecycle":
+        # Pairs of other modes name their sides left/right; this script reads
+        # predecessor/successor, so it would find no key and fire on nothing.
+        raise SystemExit(
+            "{}/{} has population mode {!r}; only lifecycle pairs are supported".format(
+                args.project, args.step, mode
+            )
+        )
     rules = [
         rule
         for rule in DeclaredLinks.from_config(config).rules
@@ -171,8 +192,11 @@ def main():
     es = Elasticsearch(args.host)
     pairs = read_review(args.review) if args.review else read_pairs(es, args.index)
     field = args.same_field or None
+    unfilled = {}
     if field == "HQ_LOCAL" or any(r.same_field == "HQ_LOCAL" for r in rules):
-        attach_field(es, pairs, "HQ_LOCAL", config.source_index)
+        unfilled["sides_missing_HQ_LOCAL"] = attach_field(
+            es, pairs, "HQ_LOCAL", config.source_index
+        )
     # GLEIF configs declare ignore_values: {}, so an empty context matches what
     # a sweep would apply; a dataset that ignores values would need them loaded.
     counts = count_hits(
@@ -183,7 +207,8 @@ def main():
         same_field=field,
         tag_field="verdict" if args.review else "declared",
     )
-    print(json.dumps({"pairs_read": len(pairs), "half": args.half, "counts": counts}, indent=2))
+    report = {"pairs_read": len(pairs), "half": args.half, **unfilled, "counts": counts}
+    print(json.dumps(report, indent=2))
     return 0
 
 
