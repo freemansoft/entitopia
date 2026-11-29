@@ -28,8 +28,6 @@ _SHIPPED_PATH = (
 )
 _SHIPPED = json.loads(_SHIPPED_PATH.read_text())
 
-_REPO = Path(__file__).parent.parent
-
 
 def _signal(raw, signal_type):
     return next(s for s in raw["signals"] if s["type"] == signal_type)
@@ -39,22 +37,6 @@ def test_the_shipped_config_validates():
     # This file produced the pairs the compatibility gate certified. If it
     # fails, the schema is wrong.
     assert config_schema.validate_mapping("entity-match", _SHIPPED, "shipped") == []
-
-
-@pytest.mark.parametrize(
-    "path",
-    sorted(_REPO.glob("*/configuration/*/entity-match.json")),
-    ids=lambda p: str(p.relative_to(_REPO)),
-)
-def test_every_shipped_entity_match_config_validates(path):
-    """Every shipped config, not only the one the mutation tests copy.
-
-    The first name-variant configs failed the schema and no test noticed,
-    because only the DOT config was validated here. The sweep's `validate`
-    step would have refused all six GLEIF steps at the start of a re-sweep.
-    """
-    raw = json.loads(path.read_text())
-    assert config_schema.validate_mapping("entity-match", raw, str(path)) == []
 
 
 def test_a_renamed_signal_key_is_rejected():

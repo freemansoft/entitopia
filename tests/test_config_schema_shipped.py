@@ -1,7 +1,7 @@
-"""Every config file both shipped projects run on must validate.
+"""Every config file the shipped projects run on must validate.
 
-These files have been driving real loads — 5.6M rows in one project, and in the
-other the sweep whose output the compatibility gate certified. So a failure here
+These files have been driving real loads — 5.6M rows in one project, and in
+another the sweep whose output the compatibility gate certified. So a failure here
 means the schema is wrong, not the config. That direction matters: a schema
 written from the documentation rather than from the data will quietly reject
 working configuration, and the first instinct on seeing it fail would be to
@@ -27,7 +27,12 @@ _KIND_BY_FILENAME = {
     "metrics.json": "metrics",
 }
 
-_PROJECTS = ("DOT-Commercial", "CMS-Providers")
+# Every project with shipped configuration, not a chosen few. The list once
+# stopped at DOT and CMS, so when the GLEIF configs gained name-variant rules
+# the schema rejected all six of them and no test noticed; the sweep's
+# validate step would have refused every GLEIF step at the start of a
+# re-sweep. A project added to the repo belongs here too.
+_PROJECTS = ("DOT-Commercial", "CMS-Providers", "FDIC-Banks", "GLEIF-Entities")
 
 
 def _shipped_config_files():

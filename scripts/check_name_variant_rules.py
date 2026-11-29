@@ -10,11 +10,10 @@ rule does costs hours; this counts it against pairs already in an index, per
 rule, by the pair's current declared tag and score band.
 
 The `truth` column is the point. It counts registered successions the rule
-fires on, the only measurable stand-in for the undeclared real successions a
-reader skipping labels would miss. The same count is why the rules label rather
-than explain: an `explains` rule would have hidden those successions, and
-`classify` letting truth outrank explains would have kept that out of any
-sweep's tags.
+fires on. Those are never hidden, since truth outranks every other tag, but
+they stand in for the unregistered successions with the same name shape, which
+nothing can count directly. An `explains` rule would hide those, which is why
+the rules label instead, and a reader skipping labels would still miss them.
 
 With --review the rows come from a local hand-review file and are counted by
 verdict instead, which shows how many pairs a reviewer judged real the rule

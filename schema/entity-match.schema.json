@@ -326,7 +326,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["rules"],
-      "description": "Successions the data itself records, so a sweep can be measured against them. Each emitted pair is tagged declared: truth, explains or none. Truth links are the known-correct matches recall is counted against; explains links keep a pair out of the findings without counting toward recall.",
+      "description": "Successions the data itself records, so a sweep can be measured against them. Each emitted pair is tagged declared: truth, explains or none. A label rule writes its name into the pair's labels list beside the tag and never changes the tag. Truth links are the known-correct matches recall is counted against; explains links keep a pair out of the findings without counting toward recall.",
       "properties": {
         "complete_truth": {
           "type": "boolean",
