@@ -2,13 +2,16 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Tag GLEIF pairs whose names differ only by a series token or a role
-word, in one headquarters location, as `explains`, so they leave the list read
-by hand and can still be listed by rule name.
+**Goal:** Label GLEIF pairs whose names differ only by a series token or a
+role word, at one headquarters address, so a reader can leave them out of the
+hand-read list or read only them. A label never changes a pair's tag.
+(Revised after Task 4: the first version tagged them `explains`, which would
+have hidden group-internal successions.)
 
 **Architecture:** A new tagging-rule kind, `name-variant`, in
 `matching/declared.py`, backed by a small name-folding module. Two GLEIF rules
-use it. A read-only script runs the rules over an existing pair index so their
+use it, with the new role `label`, which writes the pair's `labels` field and
+leaves `declared` alone. A read-only script runs the rules over an existing pair index so their
 effect can be checked before and after a re-sweep. The six GLEIF sweeps are
 re-run so their pair indexes match their config.
 
@@ -25,7 +28,7 @@ at `http://localhost:9200`.
 - No real entity names in code, tests, docs or commit text. Fixtures use invented names such as `ZORVEK`; README examples use placeholders such as `<FUND-A>`.
 - No `body=` in Elasticsearch calls.
 - Config is `SimpleNamespace`; read optional keys with `getattr(obj, "key", default)`.
-- `name-variant` rules are `explains` only and never `reverse`.
+- `name-variant` rules are `label` only and never `reverse`. A label never changes `declared`.
 - The rule must never fire on two names that are the same apart from legal form.
 - Review files under `GLEIF-Entities/data/review/` are read locally and never committed.
 - Ask the user before any push or PR.
@@ -141,29 +144,87 @@ The starting values are the shape classifier's lists, which produced the measure
 
 ### Task 4: Check the rules before re-sweeping
 
-No code. Results go in the ledger for Task 6.
+Done. Results are in the ledger and in the spec's "Why a label, not a tag".
 
-- [ ] **Step 1: The hand-read rows.** For each of `lei-absorption{,-de,-it}-report-90.jsonl` under `GLEIF-Entities/data/review/`, run `scripts/check_name_variant_rules.py --review <file>` twice, once with `--same-field HQ_CITY` and once with `--same-field HQ_LOCAL`. **Pass:** no row whose verdict is `real` is tagged by either rule.
-- [ ] **Step 2: The tune half of each current pair index.** Read each concrete index off its alias (`curl -s 'localhost:9200/_cat/aliases/lei-*?h=alias,index'`). Run the script with `--half tune` against all six, under both location fields. Note per rule: the `none` pairs it would tag, by band, and the `truth` pairs it would have fired on.
-- [ ] **Step 3: Rule on the location field.** Use `HQ_LOCAL` (the same street line) if it keeps at least 80% of the hand-read related rows that `HQ_CITY` tags. Otherwise keep `HQ_CITY`. Record the ruling with both counts. If `HQ_LOCAL` wins, change `same_field` in all six configs and in Task 3's test, and commit.
-- [ ] **Step 4: Stop condition.** If a rule tagged any `real` hand-read row, or would have fired on more than 2% of the tune half's `truth` pairs at 0.90 and above in any sweep, stop and report to the user with the counts before re-sweeping.
+- No hand-read `real` row is tagged under either location field.
+- `HQ_LOCAL` keeps 69 of the 76 related rows `HQ_CITY` catches (91%), so `HQ_LOCAL` is the location field.
+- The stop condition tripped. On the tune half at 0.90 and above, the rules would have fired on 21 of 67 German absorption `truth` pairs and 7 of 41 Italian ones. The user chose to label the pairs rather than hide them.
 
-### Task 5: Re-sweep
-
-- [ ] **Step 1:** Read the `run-entitopia` skill's "Re-running on a loaded cluster" GLEIF row. Each re-run takes the next same-day generation and moves the alias, and the earlier generations stay.
-- [ ] **Step 2:** Run the six steps one at a time, in the background: `.venv/bin/python execute_project.py --project=GLEIF-Entities --step=<step>` for `lei-absorption`, `lei-absorption-de`, `lei-absorption-it`, `lei-reappearance`, `lei-reappearance-de` and `lei-reappearance-it`. That's about 6 hours in all. Confirm each finished with no error and its alias moved.
-
-### Task 6: Measure and record
+### Task 5: The `label` role, its pair field and the schema
 
 **Files:**
 
-- Modify: `GLEIF-Entities/README.md`
+- Modify: `matching/declared.py`, `phase_providers/phase_entity_match.py`, `schema/entity-match.schema.json`
+- Modify: the six GLEIF `entity-match.json` and `index-mappings.json` files
+- Modify: `scripts/check_name_variant_rules.py` (docstring only, where it says the rules tag `explains`)
+- Test: `tests/test_name_variant_rule.py`, `tests/test_declared_links.py`, `tests/test_entity_match_schema.py`, `tests/test_gleif_configs.py`
 
-- [ ] **Step 1:** For each of the six new pair indexes, run `scripts/measure_declared_links.py --half tune` with `--index <concrete index>`. Confirm recall at each threshold equals the previous generation's; the rules cannot change it, because `truth` outranks `explains`. Run `scripts/check_name_variant_rules.py --half tune` for the tagged counts by band.
-- [ ] **Step 2:** Count the absorption `none` pairs at 0.95 and above per country (`report` half), before and after. This is the reading list's change.
+**Interfaces:**
+
+- Consumes: `rule_fires(rule, pred, cand, ctx)` and `DeclaredRule` from Task 1.
+- Produces: role `label`; `DeclaredLinks.labels(pred: EntityDoc, cand: EntityDoc, ctx) -> list[str]`, the names of every `label` rule that fires, in rule order. Pairs carry `labels: [<rule name>, ...]` only when at least one fired. `classify` is unchanged and never returns `label`.
+
+Decisions:
+
+- `ROLES` stays `("truth", "explains")`: it is the tag order `classify` walks. Add `LABEL_ROLE = "label"` and accept `ROLES + (LABEL_ROLE,)` at load.
+- A `name-variant` rule must have role `label`. Refuse `truth` (existing message) and `explains` with a message that says a name shape cannot tell a related company from a group-internal merger, so a name rule may only label.
+- `label` is accepted on `key` and `shared` rules too, with no other change to their checks.
+- The pair writer calls `labels` beside `classify`, inside the same `declared_links is not None` branch.
+- Mapping: `"labels": {"type": "keyword"}` after `declared_by` in each of the six GLEIF `index-mappings.json`. FDIC mappings are not touched: no FDIC rule labels.
+- Configs: in all six GLEIF configs, both name rules get `"role": "label"` and `"same_field": "HQ_LOCAL"`. Copy the US `declared_links` block verbatim to the country configs, as Task 3 did.
+- Schema: the rule `role` enum gains `label`, `kind` gains `name-variant`, the rule item gains `same_field` (string), `variant_words` (array of strings, `minItems` 1) and `variant_regex` (string), and the block gains `legal_forms` (array of strings). The descriptions say what each is for in plain words, as the existing ones do.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `tests/test_entity_match_schema.py::test_every_shipped_entity_match_config_validates`, parametrized over `sorted(Path(REPO).glob("*/configuration/*/entity-match.json"))`, asserting `config_schema.validate_mapping("entity-match", raw, str(path)) == []`. Its docstring says why: the first name-variant configs failed the schema and no test noticed, and the sweep's `validate` step would have refused all six GLEIF steps.
+  - `tests/test_name_variant_rule.py`: change the fixtures' role to `label` and move each "fires" assertion from `classify` to `labels`. Add `test_a_label_never_changes_the_tag` (a pair that fires a label rule and no other rule classifies as `("none", None)` and labels as `["<rule name>"]`; one that also fires a truth key rule classifies as truth and still carries the label). Add `test_a_name_variant_rule_cannot_explain` (role `explains` raises `ValueError` naming the rule).
+  - `tests/test_declared_links.py`: the pair writer writes `labels` when a label rule fires and omits the key when none does, beside the existing `declared_by` tests.
+  - `tests/test_gleif_configs.py`: set `NAME_VARIANT_LOCATION = "HQ_LOCAL"`. Each case asserts `links.labels(...)` (`["gleif-name-series"]`, `["gleif-name-role-word"]` or `[]`), and that `classify` gives `("none", None)` on every case.
+- [ ] **Step 2: Run them and confirm they fail** for the expected reasons: the schema test fails on the six GLEIF configs, and the others fail on `label` or `labels`.
+- [ ] **Step 3: Implement** the decisions above.
+- [ ] **Step 4: Run** the changed test files, `tests/test_config_liveness.py`, the full suite and ruff. Run prettier on the changed JSON files. Commit.
+
+### Task 6: Read with or without labels
+
+**Files:**
+
+- Modify: `scripts/sample_declared_bands.py`, `utils/declared_measure.py`
+- Test: the existing tests of those two modules (find them with `grep -l sample_bands tests/`)
+
+**Interfaces:**
+
+- Consumes: the `labels` pair field from Task 5.
+- Produces: `sample_declared_bands.py --skip-labeled` and `--label NAME`, mutually exclusive. `sample_bands` rows gain `"labels": pair.get("labels", [])`.
+
+- [ ] **Step 1: Write the failing tests.** These are the cases:
+
+  - `--skip-labeled` draws no pair that has a non-empty `labels`.
+  - `--label gleif-name-series` draws only pairs whose `labels` contain it.
+  - With neither, the draw is the same as before for the same seed. This guards reproducibility of existing samples.
+  - Each row carries `labels`, `[]` when the pair has none.
+
+  Do the filtering in a pure function `filter_by_label(pairs, skip_labeled: bool, label: str | None) -> list[dict]` in `scripts/sample_declared_bands.py`, applied after `select_half` and before `sample_bands`, so it can be tested without a cluster.
+
+- [ ] **Step 2: Run them and confirm they fail.**
+- [ ] **Step 3: Implement.** The printed summary line names the label filter used, so an output file can be traced to how it was drawn.
+- [ ] **Step 4: Run** the full suite and ruff. Commit.
+
+### Task 7: Re-sweep
+
+- [ ] **Step 1:** Read the `run-entitopia` skill's "Re-running on a loaded cluster" GLEIF row. Each re-run takes the next same-day generation and moves the alias, and the earlier generations stay.
+- [ ] **Step 2:** Run the six steps one at a time, in the background: `.venv/bin/python execute_project.py --project=GLEIF-Entities --step=<step>` for `lei-absorption`, `lei-absorption-de`, `lei-absorption-it`, `lei-reappearance`, `lei-reappearance-de` and `lei-reappearance-it`. That's about 6 hours in all. Confirm each finished with no error, its `validate` phase passed, and its alias moved. Check the new index maps `labels` as `keyword`.
+
+### Task 8: Measure and record
+
+**Files:**
+
+- Modify: `GLEIF-Entities/README.md`, and the root `README.md` or `run-entitopia` skill table where the new schema guard belongs
+
+- [ ] **Step 1:** For each of the six new pair indexes, run `scripts/measure_declared_links.py --half tune` with `--index <concrete index>`. Confirm recall and the per-band `truth`, `explains` and `none` counts equal the previous generation's. Labels change no tag, so any difference is a defect: stop and investigate.
+- [ ] **Step 2:** Count the labelled pairs per label, by tag and score band, on the tune half. Use an aggregation on `labels`, `declared` and a `total_score` range. Also count the absorption `none` pairs at 0.95 and above per country, with and without labelled pairs (`report` half). That's how much shorter the reading list gets for a reader who skips labels.
 - [ ] **Step 3: Update the README:**
-  - **A new results section** after "Three-country evaluation": what the rules are, the Task 4 and Task 6 counts, the location-field ruling, and how to list the tagged pairs (`declared_by: gleif-name-series` or `gleif-name-role-word`).
-  - **Hazard 23:** a related-by-name rule that fires on a legal-form change hides a real succession. Guarded by `tests/test_name_variant_rule.py` and the Task 3 config test.
+  - **A new results section** after "Three-country evaluation": what the labels are and how they're used, the Task 4 and Step 2 counts, the `HQ_LOCAL` ruling, and how to read with and without them (`--skip-labeled`, `--label`, or a `labels` term query). Say plainly that a reader who skips labelled pairs skips the group-internal mergers too.
+  - **Hazard 23:** a related-by-name rule that hides pairs would hide group-internal successions. Guarded by the load-time refusal in `matching/declared.py`, `tests/test_name_variant_rule.py` and the Task 3 and Task 5 config tests.
+  - **The schema guard:** name `test_every_shipped_entity_match_config_validates` where the README lists guards. It's a new guard, so it needs an entry.
   - **Rewrite follow-up 1 as done, and rewrite the "related rows are the larger product" bullet** in plain words: pairs that are plainly connected but that GLEIF's relationship records leave unlinked. Avoid "Level 2 gap finding" and "declared link" without a definition.
-  - **Rejected alternatives**, kept with their reasons: a derived stem column, and re-tagging in place.
+  - **Rejected alternatives**, kept with their reasons: tagging `explains` (with the Task 4 numbers), a derived stem column, and re-tagging in place.
 - [ ] **Step 4:** Run prettier, the anonymization check (`--range origin/main...HEAD`) and the full suite; commit. Then ask the user before pushing or opening a PR.

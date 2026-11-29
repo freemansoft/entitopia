@@ -1,6 +1,8 @@
-# GLEIF: tag pairs whose names show they are related
+# GLEIF: label pairs whose names show they are related
 
-GLEIF follow-up 1. Short design.
+GLEIF follow-up 1. Short design. Revised the same day after a measurement
+showed that hiding these pairs would also hide registered successions; see
+"Why a label, not a tag".
 
 ## Terms
 
@@ -18,26 +20,57 @@ GLEIF follow-up 1. Short design.
   `declared_links` rules, because until now each one tested a link GLEIF
   declares in its own records. The pair stores the name of the rule that
   tagged it in `declared_by`.
-- **Related by name.** This design adds the first tagging rules that test
-  the two names rather than a link GLEIF records: two companies in one town
-  whose names differ only by a fund number or a word such as `Holding`.
+- **Label.** A note on a pair that does not change its tag. A rule with role
+  `label` writes its own name into the pair's `labels` list when it fires, on
+  any pair, whatever the pair is tagged. The tag, and so the reading list,
+  stays as the other rules decide it.
+- **Related by name.** Two companies at one headquarters address whose names
+  differ only by a fund number or a word such as `Holding`. This design adds
+  the first rules that test the two names rather than a link GLEIF records.
 
 ## Why
 
-GLEIF absorption pairs that are not already tagged form the list a person
-reads by hand. At 0.90 and above, 127 of the 166 sampled rows in that list are
-related companies rather than successions: one sponsor's numbered vehicles
-(`<FUND-A> II` beside `<FUND-A> III`), or a company beside its own holding or
-management company (`<NAME-A> GmbH` beside `<NAME-A> Holding GmbH`). GLEIF
-records no relationship between them, so none of today's tagging rules can
-catch them. Every rule today needs one record to name the other's LEI in a
-field: its successor, parent, fund manager, umbrella fund or head office.
+GLEIF absorption pairs tagged `none` form the list a person reads by hand. At
+0.90 and above, 127 of the 166 sampled rows in that list are related companies
+rather than successions: one sponsor's numbered vehicles (`<FUND-A> II` beside
+`<FUND-A> III`), or a company beside its own holding or management company
+(`<NAME-A> GmbH` beside `<NAME-A> Holding GmbH`). GLEIF records no
+relationship between them, so no tagging rule can catch them. Every rule today
+needs one record to name the other's LEI in a field: its successor, parent,
+fund manager, umbrella fund or head office.
 
-Tagging these pairs as related (`explains`) shortens the reading list. Each
-tagged pair still stores the name of the rule that tagged it (`declared_by`), so
-the same pairs can be listed on their own. That list is a second result: pairs
-that are plainly connected but that GLEIF's relationship records leave
-unlinked.
+Labelling these pairs lets the reader leave them out of a reading, or read
+only them. The labelled pairs are also a result of their own: companies that
+are plainly connected but that GLEIF's relationship records leave unlinked.
+
+## Why a label, not a tag
+
+The first version of this design tagged the pairs `explains`, which removes
+them from the reading list. Before re-sweeping, the rules were run over the
+tune half of the current pair indexes, asking which registered successions
+(`truth` pairs) at 0.90 and above they would have fired on had `truth` not
+outranked them:
+
+| Sweep                      | `truth` pairs the rules would have fired on |
+| -------------------------- | ------------------------------------------- |
+| US absorption              | 1 of 6                                      |
+| German absorption          | 21 of 67 (10 series, 11 role word)          |
+| Italian absorption         | 7 of 41 (all role word)                     |
+| Reappearance, three sweeps | 1 of 6                                      |
+
+The plan's limit was 2%. Registered successions include mergers inside one
+group, such as a fund folded into its sibling fund or a company into its own
+holding company, and those have exactly the name shape the rules look for. So
+the name shape cannot tell "related" from "succession". The registered ones
+are safe, because `truth` outranks every other tag, but they stand for the
+unregistered ones the reading list exists to find: an `explains` rule would
+hide those, and every phase would still log success.
+
+None of the 39 hand-read rows judged real was caught by the rules. But the
+hand-read sample is small next to the 21 of 67 above, so it can't show the
+rules are safe to hide with.
+
+A label keeps every pair on the list and lets the reader choose.
 
 ## What the samples show
 
@@ -51,18 +84,19 @@ Germany and Italy:
 - Identical names: where the real undeclared successions are (37 of the 39
   real rows, counting a legal-form change as identical).
 
-So the rule must fire on the first two shapes and **never on two names that are
-the same apart from their legal form**.
+So the rule fires on the first two shapes and **never on two names that are the
+same apart from their legal form**. A label on a real succession costs less
+than a tag would, since the pair stays on the list, but a reader who skips
+labelled pairs would still miss it.
 
 ## Goals, non-goals, anti-goals
 
-- **Goal:** tag the series and role-word pairs `explains`, with one rule name
-  per shape, so each can be counted and listed separately.
-- **Non-goal:** finding new pairs. The rule only tags pairs the sweep already
-  retrieved; it changes no score and no retrieval.
-- **Anti-goal:** hiding a real succession. A rule that tags an undeclared real
-  succession `explains` removes it from the only list where it would be found,
-  and every phase would still log success.
+- **Goal:** label the series and role-word pairs, one label per shape, so each
+  can be counted, listed, read, or left out of a reading.
+- **Non-goal:** finding new pairs, or changing any tag. A label changes no
+  score, no retrieval and no `declared` value.
+- **Anti-goal:** hiding a real succession. No rule that tests names may change
+  a pair's tag. That is refused at load, not left to config.
 
 ## Approaches considered
 
@@ -81,24 +115,27 @@ the same apart from their legal form**.
 - **C. Re-tag the existing pair indexes in place. Rejected.** The indexes would
   no longer match what their config produces, and the next re-sweep would undo
   the tags without warning.
+- **Tag the pairs `explains` (the first version of A). Rejected after
+  measuring.** Mergers inside one group have the same name shape,
+  so it would hide the unregistered ones; see "Why a label, not a tag".
 
 ## Design
 
-**A new rule kind, `name-variant`, allowed only as `explains`.** A rule of this
-kind fires on a pair when all of these hold:
+**A new rule kind, `name-variant`, allowed only with the new role `label`.** A
+rule of this kind fires on a pair when all of these hold:
 
-1. **Same place.** The two headquarters values in the rule's location field
-   are equal after case and accent folding. Neither may be blank. The field
-   is either the town (`HQ_CITY`) or the street line (`HQ_LOCAL`). The street
-   line is stricter, so it hides fewer pairs; it is used if it keeps at least
-   80% of the hand-read related rows the town catches, otherwise the town.
+1. **Same place.** The two `HQ_LOCAL` values (street line and town) are equal
+   after case and accent folding. Neither may be blank. `HQ_LOCAL` was chosen
+   over the town (`HQ_CITY`) because it keeps 69 of the 76 hand-read related
+   rows the town catches (91%, above the 80% the plan required) while labelling
+   fewer unrelated pairs.
 2. **Not the same name.** The two `LEGAL_NAME` values differ after case,
    accent and punctuation folding and after removing legal forms. Two names
    that differ only by legal form (`<NAME-A> GmbH` and `<NAME-A> AG`) count as
    the same, so a legal-form change never fires the rule. Folding joins a run
    of single letters into one word (`S.r.l.` becomes `srl`). Otherwise a
    dotted legal form missing from the list would split into letters that the
-   series rule strips as fund letters, and the change would be tagged related.
+   series rule strips as fund letters, and the change would be labelled.
 3. **The same name once variant words are removed.** After also removing the
    rule's own variant words, the two names are equal and not empty.
 
@@ -107,7 +144,7 @@ Config, per rule:
 | Key             | Meaning                                                                                 |
 | --------------- | --------------------------------------------------------------------------------------- |
 | `field`         | The name field compared (`LEGAL_NAME`).                                                 |
-| `same_field`    | The location field that must match (`HQ_CITY` or `HQ_LOCAL`).                           |
+| `same_field`    | The location field that must match (`HQ_LOCAL`).                                        |
 | `variant_words` | Whole words whose presence or absence the rule ignores.                                 |
 | `variant_regex` | Optional. A pattern for whole words to ignore, for numbers, Roman numerals and letters. |
 
@@ -120,18 +157,43 @@ role-word pair look identical, and the rule would never fire.
 Two GLEIF rules, appended after the existing ones:
 
 - `gleif-name-series`: the series pattern (digits with an optional letter,
-  Roman numerals, single letters) plus number words in English, German and
-  Italian.
+  Roman numerals, single letters) plus number and compass words in English,
+  German and Italian.
 - `gleif-name-role-word`: the role words drawn from the samples.
 
-Each rule's starting lists come from the shape classifier used on the samples.
-They are a judgement call, kept in config so they can be read and edited.
+**The `label` role.**
+
+- `classify` still decides the tag from `truth` and `explains` rules only, so
+  adding a label rule never changes a tag.
+- A separate call returns the names of every `label` rule that fires, in rule
+  order. The pair writer stores them in `labels`, and writes the field only
+  when at least one fired, as it does for `declared_by`.
+- Labels are computed on every pair, `truth` and `explains` included. That is
+  what lets the measurement count registered successions that carry a label.
+- `label` is open to `key` and `shared` rules too, since it can never change a
+  tag. A `name-variant` rule must be `label`: `truth` and `explains` are
+  refused at load, with the measured reason in the message.
+- Each GLEIF pair mapping gains `labels` as a `keyword`.
 
 **Load-time checks** (`from_config`), in line with the rules already there:
-refuse a `name-variant` rule that is `truth`, has `reverse`, lacks
-`same_field`, or has neither `variant_words` nor `variant_regex`, and refuse
-an invalid regex. `utils/config_liveness.py` checks `same_field` against the
-index mapping as it already checks `field`.
+refuse a `name-variant` rule that is not `label`, has `reverse`, lacks
+`same_field`, or has neither `variant_words` nor `variant_regex`. Also refuse
+an invalid regex, or a variant word that does not fold to exactly one word.
+`utils/config_liveness.py` checks `same_field` against the index mapping as it
+already checks `field`.
+
+**The config schema** (`schema/entity-match.schema.json`) gains the `label`
+role, the `name-variant` kind, its three keys and the block's `legal_forms`.
+The first version did not update it, and no test noticed, because no test
+validates the shipped GLEIF configs. The sweep's `validate` step would have
+refused all six. The gap was found by hand while revising this design. A test that every shipped
+`entity-match.json` validates is added as a guard.
+
+**Reading with labels.** `scripts/sample_declared_bands.py` gains
+`--skip-labeled` (draw only pairs that carry no label) and `--label NAME`
+(draw only pairs that carry that label). Without either it draws as before, so
+existing samples stay reproducible. Each drawn row carries the pair's
+`labels`, so a reviewer sees them.
 
 **Country sweeps get the rules unchanged.** The drift test requires each
 German and Italian config to equal its US config with only the country
@@ -140,29 +202,27 @@ copying them to the country configs keeps that test green.
 
 ## Verification
 
-1. **Before re-sweeping:** run the new rule over the 166 hand-read rows. It
-   should tag no row read as `real`, and about the 86 series and role-word
-   rows.
+1. **Done before this revision:** the rules tag none of the 39 hand-read rows
+   judged real, and catch 69 of the 76 related rows under `HQ_LOCAL`.
 2. **Unit tests** pin each condition, including the anti-goal cases: an
-   identical name, a legal-form change, a different town and a blank town each
-   leave the pair untagged.
-3. **Re-sweep** absorption in the US, Germany and Italy (reappearance too, so
-   its pair indexes match their config).
-4. **On the tune half, per country:**
-   - pairs each new rule tags, by score band;
-   - registered successions the rule _would_ have fired on if `truth` did not
-     outrank it. These are the best available stand-in for undeclared real
-     successions the rule would hide, so a non-trivial count means stop and
-     revisit;
-   - recall against registered successions, unchanged (the tripwire). The
-     rules cannot change it, since `truth` outranks `explains`.
-5. Record the results in the GLEIF README, and rewrite follow-up 1 and the
-   "related rows" bullet in plain words.
+   identical name, a legal-form change, another address and a blank address
+   each leave the pair unlabelled. They also pin that a label never changes
+   `declared` and that a `name-variant` rule with role `explains` is refused.
+3. **Re-sweep** absorption in the US, Germany and Italy, and reappearance too,
+   so every pair index matches its config.
+4. **On each new pair index, tune half:**
+   - recall at every threshold equals the previous generation's, and the
+     counts of `truth`, `explains` and `none` pairs per band are unchanged
+     (labels change no tag);
+   - labelled pairs per label, by tag and score band.
+5. **Record in the GLEIF README:** the results, how to read with and without
+   labels, the rejected `explains` version and its numbers, and a plain-words
+   rewrite of follow-up 1 and the "related rows" bullet.
 
 ## Left to the builder
 
-- Where the helper that folds and splits names lives, as long as both
-  conditions 2 and 3 use the same one.
-- If `LEGAL_NAME` or `HQ_CITY` holds a list, the pair fires when some value
+- Where the helper that folds and splits names lives, as long as conditions 2
+  and 3 use the same one.
+- If `LEGAL_NAME` or `HQ_LOCAL` holds a list, the pair fires when some value
   of each meets the conditions and no pair of legal names is the same name
   (condition 2).
