@@ -38,6 +38,8 @@ from types import SimpleNamespace
 import pytest
 
 from matching.candidates import CandidateFinder
+from matching.declared import DeclaredLinks
+from matching.documents import EntityDoc, ScoringContext
 from matching.population import PopulationSelector
 from matching.signals import build_signal
 from utils import file_utils
@@ -111,6 +113,46 @@ def test_only_truth_rule_is_the_successor(step):
     # pair may still be a real succession, so precision must not count it as
     # a false match.
     assert block.complete_truth is False
+
+
+# Location key the name-variant rules read as "same town". A later measurement
+# may move the rules to HQ_LOCAL; only this constant then changes.
+NAME_VARIANT_LOCATION = "HQ_CITY"
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("ZORVEK Fund II", "ZORVEK Fund III", "gleif-name-series"),
+        ("ZORVEK GmbH", "ZORVEK Holding GmbH", "gleif-name-role-word"),
+        ("ZORVEK GmbH", "ZORVEK AG", None),
+        ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", None),
+    ],
+)
+@pytest.mark.parametrize("step", SWEEPS)
+def test_name_variant_rules_tag_related_names_and_spare_legal_form_changes(
+    step, left, right, expected
+):
+    """Guards the shipped name-variant word lists against hiding a succession.
+
+    The two rules tag same-town pairs whose names differ only by a series
+    number or a role word as explained, which removes them from the hand-read
+    list. A legal-form change (GmbH to AG, or dropping "in liquidazione") is
+    how a company re-registers after a restructuring, so it must stay
+    untagged. A list edit that put a legal form into a variant list, or that
+    let an identical name fire, would silently hide real successions while
+    every phase logged success. Names are invented.
+    """
+    links = DeclaredLinks.from_config(_load(step))
+
+    def doc(key, name):
+        return EntityDoc(key, {"LEGAL_NAME": name, NAME_VARIANT_LOCATION: "ZORVEKSTADT"})
+
+    role, rule = links.classify(doc("K1", left), doc("K2", right), ScoringContext())
+    if expected is None:
+        assert (role, rule) == ("none", None)
+    else:
+        assert (role, rule) == ("explains", expected)
 
 
 @pytest.mark.parametrize("step", SWEEPS)
