@@ -127,6 +127,13 @@ NAME_VARIANT_LOCATION = "HQ_CITY"
         ("ZORVEK GmbH", "ZORVEK Holding GmbH", "gleif-name-role-word"),
         ("ZORVEK GmbH", "ZORVEK AG", None),
         ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", None),
+        # Stiftung and Trust are legal forms, not role words: a swap between
+        # them and a company form is a re-registration and must stay untagged.
+        ("ZORVEK Stiftung", "ZORVEK GmbH", None),
+        ("ZORVEK Trust", "ZORVEK LLC", None),
+        # Accepted deliberately: the names differ by a role word, whatever the
+        # legal forms do.
+        ("ZORVEK GmbH", "ZORVEK Holding AG", "gleif-name-role-word"),
     ],
 )
 @pytest.mark.parametrize("step", SWEEPS)
