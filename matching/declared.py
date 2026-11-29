@@ -11,7 +11,7 @@ read as zero, which looks like a bad matcher rather than bad configuration.
 That is why the rules are validated at load and their fields are checked
 against the index mapping by utils/config_liveness.py.
 
-Until now every rule tested a link the registrar records. A `name-variant` rule
+Every other rule tests a link the registrar records. A `name-variant` rule
 tests the two names instead, so it is only a guess that the resemblance has an
 innocent reason (a fund series, a holding vehicle). It may therefore only
 explain, never declare truth.
@@ -158,6 +158,14 @@ def _name_variant_rule(raw, reverse: bool, legal_forms) -> DeclaredRule:
                 raw.name, exc
             )
         ) from exc
+    for entry in getattr(raw, "variant_words", None) or []:
+        # Variants are matched against single folded words, so an entry that
+        # folds to two words or none would silently never match anything.
+        if len(fold_words(entry)) != 1:
+            raise ValueError(
+                "declared_links rule {!r}: variant_words entry {!r} must fold "
+                "to exactly one word, or it can never match".format(raw.name, entry)
+            )
     words = frozenset(
         _fold_joined(w) for w in getattr(raw, "variant_words", None) or []
     )
@@ -196,7 +204,7 @@ class DeclaredLinks:
         if block is None:
             return None
         legal_forms = tuple(
-            tuple(fold_words(form)) for form in getattr(block, "legal_forms", [])
+            tuple(fold_words(form)) for form in (getattr(block, "legal_forms", None) or [])
         )
         rules = []
         for raw in block.rules:

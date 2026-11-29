@@ -103,11 +103,12 @@ def test_blank_or_missing_town_never_fires():
     "rule,a,b",
     [
         (ROLE, "Holding GmbH", "Holding II GmbH"),
+        (ROLE, "Holding GmbH", "Verwaltungs GmbH"),
         (SERIES, "II GmbH", "III GmbH"),
         (ROLE, "II GmbH", "III GmbH"),
         (SERIES, "II GmbH", "IV GmbH"),
     ],
-    ids=["role-holding", "series-numerals", "role-numerals", "series-numerals-2"],
+    ids=["role-holding", "role-only-role-words", "series-numerals", "role-numerals", "series-numerals-2"],
 )
 def test_name_of_only_variant_words_never_fires(rule, a, b):
     # The pair under the series rule is `II` against `III`, not the brief's
@@ -164,3 +165,14 @@ def test_liveness_reports_missing_same_field():
         "declared_links": {"rules": [{**ROLE, "same_field": "HQ_GONE"}]},
     }
     assert any("HQ_GONE" in e for e in config_liveness.check(_Es(), raw, "t"))
+
+
+def test_town_folds_case_and_accents():
+    got = classify("ZORVEK GmbH", "ZORVEK Holding GmbH", city_a="München", city_b="MUNCHEN")
+    assert got == ("explains", "role")
+
+
+@pytest.mark.parametrize("entry", ["holding company", "...", ""], ids=["two", "none", "blank"])
+def test_variant_word_that_cannot_match_a_single_word_is_refused(entry):
+    with pytest.raises(ValueError, match="exactly one word"):
+        links({**ROLE, "variant_words": ["holding", entry]})
