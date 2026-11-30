@@ -28,7 +28,29 @@
       "name": "facility-name-tokens",
       "weight": 0.2,
       "fields": ["Facility Name"],
-      "subfield": "clean"
+      "subfield": "clean",
+      "legal_forms": [
+        "llc",
+        "l l c",
+        "inc",
+        "incorporated",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "ltd",
+        "limited",
+        "lp",
+        "l p",
+        "llp",
+        "l l p",
+        "lllp",
+        "pllc",
+        "p l l c",
+        "pc",
+        "p c",
+        "plc"
+      ]
     },
     {
       "type": "address",
