@@ -655,6 +655,20 @@ Framework-level. Dataset-specific items live in each project's README; GLEIF-Ent
 
 ### Closed work items
 
+1. **A shared legal form no longer counts as name evidence.** `name-token` compared `name_clean` tokens, which keep legal forms, so two unrelated companies sharing only `GmbH`, `LLC` or `S.r.l.` got name credit for it; on the GLEIF absorption sweeps it lifted pairs matching on an address alone from 0.243 to 0.28–0.34. Each `name-token` signal now drops its `legal_forms` from both names first (see the knob above), and the phonetic stop filters gained the forms they lacked (an open work item until the sources are reloaded). The scoring half was measured 2026-11-29 by replaying each sweep's own retrieval and scorer with and without the lists, top 10 per predecessor, tune half where the sweep has declared links. The replay without the lists reproduced the GLEIF pair indexes exactly. "Truth" is `declared: truth`.
+
+   | Sweep                                 | Pairs           | Added / dropped | Pairs ≥ 0.70  | Pairs ≥ 0.95 | Truth ≥ 0.35  | Truth ≥ 0.95 |
+   | ------------------------------------- | --------------- | --------------- | ------------- | ------------ | ------------- | ------------ |
+   | `lei-absorption`                      | 67,978 → 67,034 | 14,273 / 15,217 | 5,973 → 6,419 | 168 → 230    | 67 → 67       | 5 → 8        |
+   | `lei-absorption-de`                   | 53,394 → 50,698 | 11,348 / 14,044 | 4,543 → 4,372 | 212 → 209    | 444 → 423     | 39 → 35      |
+   | `lei-absorption-it`                   | 88,232 → 82,777 | 17,875 / 23,330 | 4,380 → 6,725 | 65 → 69      | 447 → 443     | 31 → 36      |
+   | `bank-absorption`                     | 72,772 → 72,769 | 2,791 / 2,794   | 1,426 → 1,446 | 73 → 75      | 1,352 → 1,353 | 64 → 65      |
+   | `bank-reappearance`                   | 5,280 → 5,296   | 50 / 34         | 424 → 428     | 155 → 158    | 493 → 493     | 152 → 155    |
+   | `chameleon-detection`, 1 in 20 sample | 6,173 → 5,777   | 543 / 939       | 53 → 52       | 7 → 7        | n/a           | n/a          |
+   | `hospital-duplicates`                 | 3,835 → 3,845   | 10 / 0          | 20 → 20       | 18 → 18      | n/a           | n/a          |
+
+   Scores move both ways. Dropping a form both names share can only lower their overlap, so a pair matching on a distinctive word and a legal form falls. A score can rise only when the names carried different forms, or one carried none: a conversion (`GmbH` to `AG`), `S.r.l.` against `SRL`, a form one side omits. Those pairs now score as a full name match, or the name becomes unevaluable when it was nothing but a form. The replay did not count each cause. The rises are where the high bands grow: Italy's undeclared pairs at 0.70 and over go from 4,133 to 6,471 against registered successions from 182 to 189, and the US reading list at 0.95 gains 59 undeclared pairs and 3 registered ones. The German sweep loses 21 registered successions at 0.35 (27 dropped, 6 added), either because a shared legal form had carried them over the floor or because risers pushed them out of the 10-pair limit; the replay did not separate the two. Figures elsewhere in this README and in the project READMEs predate this change until each sweep is rerun.
+
 1. **A name signal that tolerates a typo now exists, and both shipped projects leave it off.** A `name-token` signal with `fuzzy_edits` counts two words equal within an Elasticsearch-style edit budget, judged on the shorter word, with each word matched at most once (`fuzzy_blended_overlap` in `matching/tokens.py`). `"AUTO"` allows no edits below 3 letters, one below 6 and two from 6 on; `"AUTO:low,high"` moves those thresholds. The synthetic measurement that opened this item favoured it: at a cut-off admitting 1% of look-alikes, fuzzy word matching kept 52.4% of edited carrier names and both phonetic encoders kept none. Real sweeps, compared by pair id with `scripts/compare_pair_ids.py`, did not:
 
    | Sweep                                                     | Pairs             | Lost / gained | Scoring ≥ 0.70 | Existing pairs rising past 0.70 |
