@@ -54,6 +54,28 @@
       "weight": 0.06,
       "fields": ["legal_name", "dba_name"],
       "subfield": "clean",
+      "legal_forms": [
+        "llc",
+        "l l c",
+        "inc",
+        "incorporated",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "ltd",
+        "limited",
+        "lp",
+        "l p",
+        "llp",
+        "l l p",
+        "lllp",
+        "pllc",
+        "p l l c",
+        "pc",
+        "p c",
+        "plc"
+      ],
       "cross_field": true
     },
     {

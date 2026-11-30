@@ -128,7 +128,23 @@
               "inc",
               "llc",
               "lp",
-              "corp"
+              "corp",
+              "co",
+              "company",
+              "corporation",
+              "incorporated",
+              "l l c",
+              "l l p",
+              "l p",
+              "limited",
+              "lllp",
+              "llp",
+              "ltd",
+              "p c",
+              "p l l c",
+              "pc",
+              "plc",
+              "pllc"
             ]
           }
         },
