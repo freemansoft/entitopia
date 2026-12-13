@@ -115,6 +115,7 @@ class PhaseIndexingPopulate:
                 index_config.source,
                 num_rows,
                 index_config.skip_rows,
+                getattr(index_config, "na_values", None),
             )
             data = csv_loader.load_csv()
             data.replace({np.nan: None}, inplace=True)

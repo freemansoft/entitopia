@@ -10,7 +10,8 @@
     "id_field": ["source"],
     "num_rows": ["source"],
     "skip_rows": ["source"],
-    "pipeline": ["source"]
+    "pipeline": ["source"],
+    "na_values": ["source"]
   },
   "properties": {
     "alias": {
@@ -53,6 +54,18 @@
     "pipeline": {
       "type": "string",
       "description": "Ingest pipeline to route documents through on load."
+    },
+    "na_values": {
+      "type": "object",
+      "description": "Placeholders to read as missing, by column: column name -> exact, case-sensitive strings. The key \"*\" applies to every column. Without it only a blank cell is missing and every other cell loads as written, so `NA` (Namibia) and `NULL` (a GLEIF status) survive. Declare a value only where it is a placeholder: the name and address signals do not read ignore_values, so a placeholder loaded as text makes unrelated records agree. A column the CSV lacks fails the load.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1
+      }
     },
     "persistent": {
       "type": "boolean",

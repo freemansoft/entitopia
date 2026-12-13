@@ -4,5 +4,8 @@
   "source": "inspections_per_unit.csv",
   "id_field": "insp_unit_id",
   "num_rows": null,
-  "skip_rows": 0
+  "skip_rows": 0,
+  "na_values": {
+    "*": ["NA", "N/A", "n/a", "NULL", "None"]
+  }
 }

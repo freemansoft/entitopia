@@ -463,6 +463,32 @@ The address and shared-identifier signals still send a field's value whole. Ever
 
 **Guarded by:** `tests/test_signals.py` (`test_list_valued_name_field_seeds_one_clause_per_name`) for the name signals. Nothing guards the address or identifier signals against a list field.
 
+### 11. A literal `NA`, `N/A` or `NULL` loads as no value
+
+pandas' `read_csv` treats a whole cell equal to any of about twenty strings as missing — `NA`, `N/A`, `n/a`, `NULL`, `null` and `None` among them — and the loader used to accept that default for every project. Real data means some of them as values: GLEIF-Entities lost `ENTITY_STATUS` `NULL` on 9,133 records and Namibia's ISO country code `NA` on 109 legal and 103 headquarters addresses. Nothing errored and the document count matched the file, because a missing field is not a failed document.
+
+The loader now reads only a blank cell as missing (`keep_default_na=False, na_values=[""]`; the second argument matters, since the first alone loads blanks as `''`). Every other cell loads as written. A step whose placeholders should stay missing declares them in `index-config.json`:
+
+```json
+"na_values": {
+  "*": ["NA", "N/A"],
+  "LEGAL_STREET": ["N/A", "n/a"]
+}
+```
+
+Values are exact and case-sensitive, `"*"` applies to every column, and a column the CSV lacks fails the load rather than declaring nothing. Declare a value only where it is a placeholder, and do declare it there: the name and address signals do not read `ignore_values`, so a placeholder loaded as text makes unrelated records agree. That is why the shipped declarations look the way they do, measured on 2026-12-13:
+
+| Project        | Literal cells                                          | Declared missing                                                                                                      | Loads as written                                                            |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| DOT-Commercial | 673,688 across five steps                              | all, via `"*"`: each is a placeholder (`NA` as a DBA name on 433 carriers, `N/A` as a shipper on 164,250 inspections) | nothing; the load is unchanged                                              |
+| FDIC-Banks     | 1                                                      | `WEBADDR` `N/A`, which would otherwise become a shared `WEB_DOMAIN`                                                   | nothing; the load is unchanged                                              |
+| CMS-Providers  | 0 in hospitals; 426 in the two unswept clinician files | `N/A` middle names and address lines                                                                                  | provider first and last names                                               |
+| GLEIF-Entities | 27,585                                                 | street, city, postal and `OTHER_NAMES` placeholders                                                                   | `ENTITY_STATUS` `NULL`, `LEGAL_COUNTRY`/`HQ_COUNTRY` `NA`, one `LEGAL_NAME` |
+
+Before adding a dataset, count each column's cells holding one of pandas' default NA strings and decide, per column, whether each is a value or a placeholder.
+
+**Guarded by:** `tests/test_csv_literal_na.py` (literals load as written, blank stays missing, declared values are missing only in their column, a misspelled column is refused, and index-populate passes the declaration through).
+
 ## Framework code vs project-specific code
 
 The intent is that everything under the repository root is generic, and each project directory owns its own dataset specifics.
