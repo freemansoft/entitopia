@@ -1768,8 +1768,8 @@ at most the tenth the cap cuts.
 
 ### Current pair indexes
 
-The pair indexes the figures above are read from, and the ones the aliases
-point at, all swept from `entities-2026.11.27-000002`:
+The pair indexes the figures above are read from, all swept from
+`entities-2026.11.27-000002`:
 `lei-absorption-it-pairs-2026.11.28-000001`,
 `lei-reappearance-it-pairs-2026.11.28-000001`,
 `lei-absorption-de-pairs-2026.11.28-000002`,
@@ -1781,10 +1781,16 @@ Country pair indexes swept before 2026-11-28 were mapped dynamically (hazard
 22); the correctly mapped re-runs match them key for key on both halves, so
 the German figures under "German sweeps" stand.
 
-The aliases now point at the 2026-11-29 re-sweeps, which add labels and
-otherwise hold the same pairs with the same tags and scores ("Labels for
-related names"), so every figure read from the 2026-11-28 indexes holds for
-them too.
+Those figures predate the 2026-12-13 sweeps, run on
+`entities-2026.12.13-000001` after legal forms stopped counting ("Legal forms
+in both name signals"). Scores rose where two names differ only in their legal
+form, so the top intervals hold more pairs than the figures above say; the
+0.95 interval was read again ("Re-read after legal forms stopped counting").
+
+The aliases point at the 2026-12-14 re-sweeps,
+`lei-*-pairs-2026.12.14-000001`. They hold the same pairs as the 2026-12-13
+sweeps, with the same tags and scores, and add labels ("Labels for related
+names").
 
 ### Three countries: the truth share differs
 
@@ -2116,42 +2122,69 @@ A legal form is never a difference. Two names that differ only by `GmbH` and
 `AG`, or `Inc.` and `LLC`, count as the same name, and the rules do not fire
 on a pair whose names are the same. That is where the real undeclared
 successions are: 37 of the 39 `real` rows under "How many undeclared
-successions" are one name, or one name under a new legal form. The word lists
-and the legal forms are in each absorption and reappearance step's
-`entity-match.json`, under `declared_links`.
+successions" are one name, or one name under a new legal form, and so are 47
+of the 50 in the re-read. The word lists and the legal forms are in each
+absorption and reappearance step's `entity-match.json`, under
+`declared_links`. The legal forms there include every form the `name-token`
+signal ignores, and `tests/test_gleif_configs.py` fails if one is missing: a
+form the score ignores but the rules counted would make `<NAME-A> Stiftung`
+and `<NAME-A> GmbH` read as two different names.
 
-The town alone (`HQ_CITY`) would have caught 76 of the 127 related rows read
-by hand; the street and town catch 69 of them while labelling fewer unrelated
-pairs, so the rules use `HQ_LOCAL`.
+A spelled-out Italian form is listed whole (`societa consortile a
+responsabilita limitata`, `societa cooperativa per azioni`). Removing it in
+pieces would leave the preposition `a`, which the series rule reads as a fund
+letter, and two `real` Italian rows were labelled that way until the whole
+phrases were added. One case remains: in three Italian `none` pairs, scoring
+0.82 to 0.84, a name continues `... o in breve ...` ("or, for short") and the
+series rule reads that `o` as a fund letter. `O` is a real fund letter, so the
+rule keeps it.
+
+The town alone (`HQ_CITY`) would label 83 of the 127 related rows read by hand
+at 0.90 and above, against 76 for the street and town. On the tune half of the
+three absorption sweeps it would also label 4,705 undeclared pairs against
+3,929, and 112 registered successions against 69. Each registered succession
+labelled stands for unregistered ones of the same shape, which a reader
+skipping labels would miss, so the rules use `HQ_LOCAL`.
 
 ### What the labels change
 
 **No pair, and no figure in this README.** All six sweeps were re-run on
-2026-11-29 from the same entities index. Every new pair index holds exactly
-the pairs of the one before it, with the same tag, rule and score
-(`lei-absorption-pairs-2026.11.29-000001` against
-`lei-absorption-pairs-2026.11.28-000001`, and so on for each step), and
-`measure_declared_links.py --half tune` gives identical output on both.
+2026-12-14 from `entities-2026.12.13-000001`, the index the 2026-12-13 sweeps
+read. Each new pair index (`lei-absorption-pairs-2026.12.14-000001`, and so on
+for each step) holds exactly the pairs of that step's
+`*-pairs-2026.12.13-000001`, 853,603 in all, with the same tag, rule and score,
+and `measure_declared_links.py --half tune` gives identical output on both.
 
-**The hand-read rows.** Of the 166 rows at 0.90 and above read under "How many
-undeclared successions", the labels fall on 69 of the 127 related rows and on
-none of the 39 `real` ones. Of the 58 related rows left unlabelled, 38 share
-an address but their names differ by more than a listed word, 8 are one name
-under two legal forms (which the rules leave alone on purpose, since that is
-also the shape of a real succession), and 12 are on another street or in
-another town.
+**The hand-read rows.** Labels fall on related rows and on no `real` one, in
+both readings. The 2026-12-13 re-read of the 0.95 interval:
+
+| Country | `real` labelled | `explained-missed` labelled | `look-alike` labelled |
+| ------- | --------------- | --------------------------- | --------------------- |
+| US      | 0 of 16         | 16 of 24                    | none read             |
+| DE      | 0 of 18         | 5 of 21                     | 0 of 1                |
+| IT      | 0 of 16         | 10 of 14                    | none read             |
+
+Of the 166 rows at 0.90 and above read under "How many undeclared
+successions", the labels fall on 76 of the 127 related rows and on none of the
+39 `real` ones. Of the 51 related rows left unlabelled, 30 share an address but
+their names differ by more than a listed word, 9 are one name under two legal
+forms (which the rules leave alone on purpose, since that is also the shape of
+a real succession), and 12 are on another street or in another town. The
+German rows are the ones the rules reach least, for the same reason: in the
+re-read, 13 of the 16 German related rows left unlabelled are one name under
+two legal forms, such as a `GmbH & Co. KG` and a `GmbH` of its name.
 
 **The reading list.** Dated undeclared pairs, report half, absorption:
 
 | Country | 0.95+: all | 0.95+: unlabelled | 0.90+: all | 0.90+: unlabelled |
 | ------- | ---------- | ----------------- | ---------- | ----------------- |
-| US      | 49         | 27                | 255        | 134               |
-| DE      | 82         | 61                | 173        | 100               |
-| IT      | 26         | 16                | 46         | 28                |
+| US      | 85         | 52                | 249        | 139               |
+| DE      | 99         | 77                | 163        | 105               |
+| IT      | 30         | 20                | 52         | 33                |
 
-In the hand-read rows at 0.95 and above, leaving out the labelled ones takes
-the sample from 67 rows to 44 and every `real` row stays: about half of the
-rows read are real with the labelled ones, and about three in four without.
+In the re-read, leaving out the labelled rows takes the sample from 110 rows
+to 79 and every `real` row stays. The `real` share goes from 40% to 67% in the
+US, 45% to 51% in Germany and 53% to 80% in Italy.
 
 **What a reader who skips labels misses.** The same name shapes mark mergers
 inside one group: a fund folded into its sibling fund, a company into its own
@@ -2161,35 +2194,36 @@ above that carry a label:
 
 | Sweep                      | Tune half | Report half |
 | -------------------------- | --------- | ----------- |
-| US absorption              | 1 of 6    | 3 of 11     |
-| German absorption          | 21 of 67  | 17 of 58    |
-| Italian absorption         | 7 of 41   | 16 of 48    |
-| Reappearance, three sweeps | 1 of 6    | 1 of 7      |
+| US absorption              | 2 of 9    | 4 of 10     |
+| German absorption          | 17 of 64  | 17 of 63    |
+| Italian absorption         | 8 of 48   | 26 of 62    |
+| Reappearance, three sweeps | 1 of 9    | 3 of 10     |
 
 So a reader who skips labelled pairs also skips any unregistered merger of
-this kind: up to a third of the German and Italian successions at the top of
-the list, judging by the registered ones. None of the 39 `real` rows read by
-hand was of this kind, but those were read before the labels existed, with no
-reason to look for one. Skip labels to read the likeliest successions first;
-read the labelled pairs too before concluding a country has none left.
+this kind: about a quarter of the German successions at the top of the list,
+and up to two in five of the Italian ones, judging by the registered ones. No
+`real` row read by hand was of this kind, but every row was read before the
+labels existed, with no reason to look for one. Skip labels to read the
+likeliest successions first; read the labelled pairs too before concluding a
+country has none left.
 
 **Labelled pairs per label,** tune half, by tag, counted as all pairs / 0.90
 and above / 0.95 and above. No pair carries both labels.
 
-| Sweep                | Label     | `truth`     | `explains`   | `none`           |
-| -------------------- | --------- | ----------- | ------------ | ---------------- |
-| US absorption        | series    | 1 / 0 / 0   | 44 / 1 / 0   | 2,354 / 209 / 64 |
-| US absorption        | role word | 2 / 1 / 1   | 1 / 0 / 0    | 50 / 29 / 15     |
-| German absorption    | series    | 29 / 10 / 3 | 114 / 25 / 5 | 963 / 144 / 29   |
-| German absorption    | role word | 16 / 11 / 4 | 5 / 4 / 0    | 80 / 51 / 25     |
-| Italian absorption   | series    | 5 / 0 / 0   | 29 / 0 / 0   | 371 / 11 / 3     |
-| Italian absorption   | role word | 14 / 7 / 4  | 7 / 4 / 4    | 21 / 10 / 7      |
-| US reappearance      | series    | 0 / 0 / 0   | 0 / 0 / 0    | 268 / 19 / 0     |
-| US reappearance      | role word | 0 / 0 / 0   | 0 / 0 / 0    | 3 / 1 / 1        |
-| German reappearance  | series    | 0 / 0 / 0   | 0 / 0 / 0    | 100 / 1 / 0      |
-| German reappearance  | role word | 1 / 1 / 0   | 1 / 0 / 0    | 4 / 1 / 0        |
-| Italian reappearance | series    | 0 / 0 / 0   | 0 / 0 / 0    | 66 / 0 / 0       |
-| Italian reappearance | role word | 0 / 0 / 0   | 0 / 0 / 0    | 2 / 2 / 0        |
+| Sweep                | Label     | `truth`    | `explains`   | `none`           |
+| -------------------- | --------- | ---------- | ------------ | ---------------- |
+| US absorption        | series    | 1 / 0 / 0  | 44 / 1 / 0   | 2,366 / 207 / 65 |
+| US absorption        | role word | 2 / 2 / 2  | 1 / 0 / 0    | 52 / 35 / 19     |
+| German absorption    | series    | 29 / 9 / 2 | 114 / 10 / 0 | 945 / 103 / 25   |
+| German absorption    | role word | 18 / 8 / 3 | 5 / 5 / 0    | 89 / 56 / 24     |
+| Italian absorption   | series    | 4 / 1 / 1  | 47 / 0 / 0   | 452 / 15 / 4     |
+| Italian absorption   | role word | 15 / 7 / 2 | 7 / 4 / 2    | 25 / 20 / 5      |
+| US reappearance      | series    | 0 / 0 / 0  | 0 / 0 / 0    | 269 / 19 / 0     |
+| US reappearance      | role word | 0 / 0 / 0  | 0 / 0 / 0    | 3 / 1 / 1        |
+| German reappearance  | series    | 0 / 0 / 0  | 0 / 0 / 0    | 82 / 0 / 0       |
+| German reappearance  | role word | 1 / 1 / 1  | 1 / 0 / 0    | 4 / 2 / 0        |
+| Italian reappearance | series    | 0 / 0 / 0  | 0 / 0 / 0    | 74 / 3 / 1       |
+| Italian reappearance | role word | 0 / 0 / 0  | 0 / 0 / 0    | 2 / 2 / 0        |
 
 ### Reading with and without labels
 
@@ -2199,7 +2233,7 @@ written carries the pair's `labels`:
 
 ```bash
 .venv/bin/python scripts/sample_declared_bands.py --project GLEIF-Entities \
-  --step lei-absorption-de --index lei-absorption-de-pairs-2026.11.29-000001 \
+  --step lei-absorption-de --index lei-absorption-de-pairs-2026.12.14-000001 \
   --per-band 60 --seed 42 --declared none --half report --skip-labeled \
   --out GLEIF-Entities/data/review/lei-absorption-de-report-unlabelled.jsonl
 ```
@@ -2216,7 +2250,7 @@ none.
 - **Tagging these pairs `explains`.** This was the first design. A tag takes a
   pair off the reading list, and before re-sweeping, the rules were run over
   the tune half to count the registered successions they would also fire on:
-  the figures in the table above, 21 of 67 in Germany against a limit of 2%.
+  the figures in the table above, 17 of 64 in Germany against a limit of 2%.
   A registered merger is safe, because `truth` outranks `explains`, but an
   unregistered one would be hidden while every phase logged success. A
   `name-variant` rule with any role but `label` is refused when the config
@@ -2236,9 +2270,10 @@ none.
    headquarters whose names differ only by a series number or a word such as
    `Holding` now carry a label, which a reader can filter on; their tag is
    unchanged, because the same name shapes mark registered mergers inside one
-   group. Results under "Labels for related names". The 58 related rows read by
-   hand that no label covers are left: most share an address under names that
-   differ by more than one listed word.
+   group. Results under "Labels for related names". The 51 related rows read by
+   hand that no label covers are left: 30 share an address under names that
+   differ by more than one listed word, and 9 are one name under two legal
+   forms, which the rules leave alone on purpose.
 2. **Foreign candidates in reappearance.** 42 of 45 look-alikes below 0.70 are
    registered outside the US. A country filter on candidates would remove them.
    The profile already counts the cost: 1,395 of 1,401 distinct successors are
