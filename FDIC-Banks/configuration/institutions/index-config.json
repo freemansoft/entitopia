@@ -5,5 +5,8 @@
   "id_field": "CERT",
   "pipeline": "institutions-pipeline-000001",
   "num_rows": null,
-  "skip_rows": 0
+  "skip_rows": 0,
+  "na_values": {
+    "WEBADDR": ["N/A"]
+  }
 }

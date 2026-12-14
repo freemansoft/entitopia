@@ -580,28 +580,39 @@ two sections.
 lack a street, a city or a region (`LEGAL_REGION` is blank on 26.0% of
 records, mostly outside the US). 10,809 US records have no `HQ_LOCAL`.
 
-**The loader reads literal "NA"-like strings as missing.** `pd.read_csv`
-keeps its default `na_values`, so a whole cell reading `NA`, `N/A`, `n/a`,
-`NULL`, `null` or `None` loads as no value. In this file that is:
+**Literal "NA"-like strings: placeholders stay missing, values load.** The
+shared loader used to read a whole cell `NA`, `N/A`, `n/a`, `NULL`, `null` or
+`None` as no value (root README hazard 11). It now loads every cell as
+written, and this step's `index-config.json` declares under `na_values` the
+columns whose literals are placeholders. In this file:
 
-| Column(s)                      | Values read as missing                               |
-| ------------------------------ | ---------------------------------------------------- |
-| `ENTITY_STATUS`                | 9,133 `NULL`, GLEIF's own value; the field is absent |
-| `LEGAL_COUNTRY` / `HQ_COUNTRY` | 109 / 103 `NA`, the ISO code for Namibia             |
-| `LEGAL_STREET` / `HQ_STREET`   | 4,562 / 4,547, almost all `N/A`                      |
-| `LEGAL_CITY` / `HQ_CITY`       | 4,385 / 4,389, almost all `N/A`                      |
-| `LEGAL_POSTAL` / `HQ_POSTAL`   | 166 / 165                                            |
-| `OTHER_NAMES` (whole cell)     | 25                                                   |
-| `LEGAL_NAME`                   | 1 `NA`                                               |
+| Column(s)                      | Literal cells                            | Now              |
+| ------------------------------ | ---------------------------------------- | ---------------- |
+| `ENTITY_STATUS`                | 9,133 `NULL`, GLEIF's own value          | loads as `NULL`  |
+| `LEGAL_COUNTRY` / `HQ_COUNTRY` | 109 / 103 `NA`, the ISO code for Namibia | loads as `NA`    |
+| `LEGAL_NAME`                   | 1 `NA`                                   | loads as `NA`    |
+| `LEGAL_STREET` / `HQ_STREET`   | 4,562 / 4,547, almost all `N/A`          | declared missing |
+| `LEGAL_CITY` / `HQ_CITY`       | 4,385 / 4,389, almost all `N/A`          | declared missing |
+| `LEGAL_POSTAL` / `HQ_POSTAL`   | 166 / 165                                | declared missing |
+| `OTHER_NAMES` (whole cell)     | 25                                       | declared missing |
 
-The placeholders (`N/A` streets and cities) are better absent. They are also
-why `HQ_LOCAL`, `LEGAL_LOCAL` and `OTHER_NAMES` sit 17, 20 and 25 documents
-short of a strict count of non-blank CSV cells: every one of those rows has a
-part that pandas read as missing. The rest is a real loss. The predecessor
-population selects `INACTIVE` US records, so neither the absent `NULL` status
-nor the absent Namibian country changes it, but a candidate filter or signal
-that read either field would have to allow for it. A `term` query for
-`ENTITY_STATUS` `NULL` finds nothing; use `must_not exists`. See hazard 17.
+The placeholders stay absent because `HQ_LOCAL` and `LEGAL_LOCAL` are built
+from street and city, and the address signal does not read `ignore_values`:
+loaded as text, `N/A | N/A` would be one shared address on thousands of
+entities. They are also why `HQ_LOCAL`, `LEGAL_LOCAL` and `OTHER_NAMES` sit 17,
+20 and 25 documents short of a strict count of non-blank CSV cells.
+
+**Every index loaded before this change still lacks the values**, including
+`entities-2026.12.13-000001` and its predecessors: there a `term` query for
+`ENTITY_STATUS` `NULL` finds nothing, and `must_not exists` is the way to find
+those records. A reload from the CSV (`index-populate`) fixes it; a `_reindex`
+does not, because it copies each document's `_source` from the old index
+and so carries the missing values forward. The sweeps are not expected to
+move: the predecessor population selects `INACTIVE` US records, so neither
+value enters it, and no candidate query or signal reads `ENTITY_STATUS` or
+`LEGAL_COUNTRY`. A Namibian candidate's pair summary shows `NA` where it showed
+nothing, and the one `NA` legal name can now be retrieved and scored as a name.
+See hazard 17.
 
 ## Hazards
 
@@ -692,13 +703,15 @@ that read either field would have to allow for it. A `term` query for
     succeeded. The pipeline splits every column `EntityColumns.list_valued()`
     names, read from the prepare script itself so a new list column cannot be
     missed. Guarded by `test_list_columns_are_split`.
-17. **The loader turns a literal `NA`, `N/A` or `NULL` into no value.**
-    `utils/csv_load_utils.py` reads with pandas' default `na_values`, which
-    every project's load shares, so Namibia's country code `NA` and GLEIF's
-    `ENTITY_STATUS` `NULL` load as absent (counts under "Loading"). Nothing
-    errors and the count matches. Nothing guards this: changing the loader
-    would change what the other projects load, so it is recorded rather than
-    fixed here.
+17. **The loader turned a literal `NA`, `N/A` or `NULL` into no value.**
+    `utils/csv_load_utils.py` read with pandas' default `na_values`, which
+    every project's load shared, so Namibia's country code `NA` and GLEIF's
+    `ENTITY_STATUS` `NULL` loaded as absent (counts under "Loading"). Nothing
+    errored and the count matched. Fixed: only a blank cell is missing, and
+    this step declares its placeholder columns in `na_values`. Indexes loaded
+    before the fix still lack the values until reloaded from the CSV; a
+    `_reindex` copies them forward missing. Guarded by
+    `tests/test_csv_literal_na.py`.
 18. **A duplicate registration read as a succession.** A `DUPLICATE` record
     names the LEI it duplicates as its successor, so the pair is one entity
     with one name: the easiest recall there is, and none of it real. The sweep
