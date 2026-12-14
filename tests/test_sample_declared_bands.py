@@ -243,13 +243,23 @@ def test_a_string_labels_value_is_one_label_not_characters():
     assert script.filter_by_label(pool, True, None) == []
 
 
+# What sample_bands(_pool(), DEFAULT_BANDS, 5, 42) drew at 3f6c445, before
+# labels existed. Literal rather than recomputed, so a change to the draw
+# itself fails here instead of moving both sides of the comparison at once.
+_DRAW_BEFORE_LABELS = [
+    "low-66", "low-123", "low-103", "low-9", "low-161",
+    "mid-1", "mid-4", "mid-0", "mid-2", "mid-3",
+    "top-8", "top-3", "top-1", "top-0", "top-10",
+]
+
+
 def test_no_filter_draws_exactly_what_it_did_before_labels():
     pool = _pool()
-    unfiltered = sample_bands(pool, DEFAULT_BANDS, 5, 42)
+    assert script.filter_by_label(pool, skip_labeled=False, label=None) is pool
     through_filter = sample_bands(
         script.filter_by_label(pool, skip_labeled=False, label=None), DEFAULT_BANDS, 5, 42
     )
-    assert [r["_id"] for r in through_filter] == [r["_id"] for r in unfiltered]
+    assert [r["_id"] for r in through_filter] == _DRAW_BEFORE_LABELS
 
 
 def test_rows_carry_labels_empty_when_the_pair_has_none():
