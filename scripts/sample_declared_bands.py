@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import scan
 
-from matching.declared import split_half
+from matching.declared import LABEL_ROLE, DeclaredLinks, split_half
 from phase_providers.phase_entity_match import pair_side_names_for
 from utils import file_utils
 from utils.declared_measure import (
@@ -189,6 +189,47 @@ def filter_by_label(pairs, skip_labeled, label):
     return pairs
 
 
+def refuse_unknown_label(config, label):
+    """Refuse a --label that names no label rule of this step.
+
+    A misspelt or non-label name matches no pair, so the draw would be empty
+    and the run would still exit 0, which reads as "this rule labelled
+    nothing" rather than as a typing error.
+    """
+    if label is None:
+        return
+    links = DeclaredLinks.from_config(config)
+    names = [r.name for r in (links.rules if links else []) if r.role == LABEL_ROLE]
+    if label not in names:
+        raise SystemExit(
+            "--label {!r} is not a label rule of this step; its label rules "
+            "are: {}".format(label, ", ".join(names) or "none")
+        )
+
+
+def refuse_unlabelled_index(es, index):
+    """Refuse a label filter on a pair index whose mapping has no `labels` field.
+
+    A generation swept before labels existed, or from a config without label
+    rules, holds no labels at all, so --skip-labeled would keep every pair
+    and print that it skipped the labelled ones: an unfiltered sample under a
+    filtered heading. `index` may be an alias, so every index behind it is
+    checked; one unlabelled generation is enough to mix unfiltered pairs in.
+    """
+    mappings = es.indices.get_mapping(index=index)
+    unlabelled = sorted(
+        name
+        for name in mappings
+        if "labels" not in (mappings[name].get("mappings") or {}).get("properties", {})
+    )
+    if unlabelled:
+        raise SystemExit(
+            "{} has no labels field in its mapping ({}), so a label filter "
+            "would filter nothing; sweep it again with label rules or draw "
+            "without --skip-labeled and --label".format(index, ", ".join(unlabelled))
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project")
@@ -211,6 +252,10 @@ def main():
     parser.add_argument("--count", help="Print verdict counts per band from this file")
     parser.add_argument("--host", default="http://localhost:9200")
     args = parser.parse_args()
+    if args.label is not None and not args.label.strip():
+        # An empty name matches no pair, so the draw would be empty and look
+        # like a rule that labelled nothing.
+        parser.error("--label needs a label rule name")
 
     if args.count:
         print(json.dumps(count_verdicts(args.count), indent=2))
@@ -228,8 +273,11 @@ def main():
     if config is None:
         raise SystemExit("No entity-match.json for {}/{}".format(args.project, args.step))
     side, cand_side = pair_side_names_for(getattr(config.population, "mode", "lifecycle"))
+    refuse_unknown_label(config, args.label)
 
     es = Elasticsearch(args.host)
+    if args.skip_labeled or args.label is not None:
+        refuse_unlabelled_index(es, args.index)
     scanned = read_pair_sources(es, args.index, cand_side, step_is_dated(config))
     pairs = filter_by_label(
         select_half(scanned, side, args.half), args.skip_labeled, args.label
@@ -243,11 +291,14 @@ def main():
     drawn = {}
     for row in rows:
         drawn[row["band"]] = drawn.get(row["band"], 0) + 1
-    label_filter = (
-        "skipping labelled pairs"
-        if args.skip_labeled
-        else "label {}".format(args.label) if args.label else "no label filter"
-    )
+    # The same tests filter_by_label makes, so the line cannot name a filter
+    # other than the one applied.
+    if args.skip_labeled:
+        label_filter = "skipping labelled pairs"
+    elif args.label is not None:
+        label_filter = "label {}".format(args.label)
+    else:
+        label_filter = "no label filter"
     print(
         "scanned {} pairs from {}, {} in half {}, {}".format(
             len(scanned), args.index, len(pairs), args.half or "both", label_filter

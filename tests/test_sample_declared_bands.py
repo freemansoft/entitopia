@@ -14,16 +14,23 @@ sample that still holds one, because the labels mark related companies (a fund
 series, a holding company) that would be judged as if they were successions.
 And a draw with no label filter must stay exactly what it was, or a sample
 drawn before labels existed cannot be reproduced from its seed.
+
+A label filter can also do nothing and still report success. On a pair index
+swept before labels existed `--skip-labeled` keeps every pair and prints that
+it skipped the labelled ones, and a misspelt or empty `--label` draws nothing
+and exits 0. Each is refused before the scan.
 """
 
 import importlib.util
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from matching.declared import split_half
+from utils import file_utils
 from utils.declared_measure import DEFAULT_BANDS, sample_bands
 
 _SCRIPT = Path(__file__).parent.parent / "scripts" / "sample_declared_bands.py"
@@ -277,3 +284,115 @@ def test_the_two_label_flags_are_mutually_exclusive(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         script.main()
     assert stop.value.code == 2
+
+
+def _gleif_config():
+    return file_utils.load_from_project_file(
+        "GLEIF-Entities", "configuration", "lei-absorption", "entity-match.json"
+    )
+
+
+def test_label_must_name_a_label_rule_of_the_step():
+    config = _gleif_config()
+    script.refuse_unknown_label(config, "gleif-name-series")
+    script.refuse_unknown_label(config, None)
+    with pytest.raises(SystemExit, match="gleif-name-serie'"):
+        script.refuse_unknown_label(config, "gleif-name-serie")
+    # A real rule of the step that tags rather than labels is no label at all.
+    with pytest.raises(SystemExit, match="not a label rule"):
+        script.refuse_unknown_label(config, "gleif-successor")
+
+
+def test_label_refused_on_a_step_with_no_declared_links():
+    config = SimpleNamespace(population=SimpleNamespace())
+    with pytest.raises(SystemExit, match="none"):
+        script.refuse_unknown_label(config, "gleif-name-series")
+
+
+class _MappingEs:
+    """Answers get_mapping as Elasticsearch does: one entry per index behind the name."""
+
+    def __init__(self, by_index):
+        self.calls = []
+        self.indices = SimpleNamespace(get_mapping=self._get_mapping)
+        self._by_index = by_index
+
+    def _get_mapping(self, **kwargs):
+        self.calls.append(kwargs)
+        return {
+            name: {"mappings": {"properties": properties}}
+            for name, properties in self._by_index.items()
+        }
+
+
+_LABELLED = {"labels": {"type": "keyword"}, "declared": {"type": "keyword"}}
+_UNLABELLED = {"declared": {"type": "keyword"}}
+
+
+def test_label_filter_refused_on_an_index_without_labels():
+    es = _MappingEs({"pairs-2026.12.13-000001": _UNLABELLED})
+    with pytest.raises(SystemExit, match="no labels field"):
+        script.refuse_unlabelled_index(es, "pairs-000001")
+    assert es.calls == [{"index": "pairs-000001"}]
+
+
+def test_label_filter_refused_when_any_index_behind_an_alias_lacks_labels():
+    es = _MappingEs({"pairs-new": _LABELLED, "pairs-old": _UNLABELLED})
+    with pytest.raises(SystemExit, match="pairs-old"):
+        script.refuse_unlabelled_index(es, "pairs-000001")
+
+
+def test_label_filter_allowed_on_a_labelled_index():
+    script.refuse_unlabelled_index(_MappingEs({"pairs-new": _LABELLED}), "pairs-000001")
+
+
+def _no_cluster(host):
+    raise AssertionError("connected before checking the label name")
+
+
+def test_empty_label_is_refused(monkeypatch, tmp_path, capsys):
+    # Every other argument is valid, so only the empty name can stop the run.
+    out = tmp_path / "data" / "sample.jsonl"
+    argv = ["x", "--project", "GLEIF-Entities", "--step", "lei-absorption"]
+    argv += ["--index", "i", "--out", str(out), "--label", ""]
+    monkeypatch.setattr("sys.argv", argv)
+    monkeypatch.setattr(script, "Elasticsearch", _no_cluster)
+    with pytest.raises(SystemExit) as stop:
+        script.main()
+    assert stop.value.code == 2
+    assert "--label needs a label rule name" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [["--skip-labeled"], ["--label", "gleif-name-series"]],
+    ids=["skip-labeled", "label"],
+)
+def test_main_refuses_a_label_filter_before_scanning_an_unlabelled_index(
+    monkeypatch, tmp_path, flags
+):
+    """The refusal must run in main, ahead of the scan, not only exist as a helper."""
+    es = _MappingEs({"lei-absorption-pairs-2026.12.13-000001": _UNLABELLED})
+    monkeypatch.setattr(script, "Elasticsearch", lambda host: es)
+
+    def no_scan(*args, **kwargs):
+        raise AssertionError("scanned an index the label filter cannot filter")
+
+    monkeypatch.setattr(script, "read_pair_sources", no_scan)
+    out = tmp_path / "data" / "sample.jsonl"
+    argv = ["x", "--project", "GLEIF-Entities", "--step", "lei-absorption"]
+    argv += ["--index", "lei-absorption-pairs-000001", "--out", str(out), *flags]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit, match="no labels field"):
+        script.main()
+    assert not out.exists()
+
+
+def test_main_refuses_an_unknown_label_before_touching_the_cluster(monkeypatch, tmp_path):
+    monkeypatch.setattr(script, "Elasticsearch", _no_cluster)
+    out = tmp_path / "data" / "sample.jsonl"
+    argv = ["x", "--project", "GLEIF-Entities", "--step", "lei-absorption"]
+    argv += ["--index", "i", "--out", str(out), "--label", "gleif-name-serie"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit, match="not a label rule"):
+        script.main()
