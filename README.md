@@ -485,6 +485,8 @@ Values are exact and case-sensitive, `"*"` applies to every column, and a column
 | CMS-Providers  | 0 in hospitals; 426 in the two unswept clinician files | `N/A` middle names and address lines                                                                                  | provider first and last names                                               |
 | GLEIF-Entities | 27,585                                                 | street, city, postal and `OTHER_NAMES` placeholders                                                                   | `ENTITY_STATUS` `NULL`, `LEGAL_COUNTRY`/`HQ_COUNTRY` `NA`, one `LEGAL_NAME` |
 
+An index loaded before this change keeps the old behaviour until it is reloaded from the CSV with `index-populate`. A `_reindex` will not fix it: it copies each document's `_source` from the old index, missing values included.
+
 Before adding a dataset, count each column's cells holding one of pandas' default NA strings and decide, per column, whether each is a value or a placeholder.
 
 **Guarded by:** `tests/test_csv_literal_na.py` (literals load as written, blank stays missing, declared values are missing only in their column, a misspelled column is refused, and index-populate passes the declaration through).

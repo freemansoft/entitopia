@@ -550,9 +550,11 @@ entities. They are also why `HQ_LOCAL`, `LEGAL_LOCAL` and `OTHER_NAMES` sit 17,
 **Every index loaded before this change still lacks the values**, including
 `entities-2026.12.13-000001` and its predecessors: there a `term` query for
 `ENTITY_STATUS` `NULL` finds nothing, and `must_not exists` is the way to find
-those records. A reload fixes it. The sweeps are not expected to move: the
-predecessor population selects `INACTIVE` US records, so neither value enters
-it, and no candidate query or signal reads `ENTITY_STATUS` or
+those records. A reload from the CSV (`index-populate`) fixes it; a `_reindex`
+does not, because it copies each document's `_source` from the old index
+and so carries the missing values forward. The sweeps are not expected to
+move: the predecessor population selects `INACTIVE` US records, so neither
+value enters it, and no candidate query or signal reads `ENTITY_STATUS` or
 `LEGAL_COUNTRY`. A Namibian candidate's pair summary shows `NA` where it showed
 nothing, and the one `NA` legal name can now be retrieved and scored as a name.
 See hazard 17.
@@ -652,7 +654,8 @@ See hazard 17.
     `ENTITY_STATUS` `NULL` loaded as absent (counts under "Loading"). Nothing
     errored and the count matched. Fixed: only a blank cell is missing, and
     this step declares its placeholder columns in `na_values`. Indexes loaded
-    before the fix still lack the values until reloaded. Guarded by
+    before the fix still lack the values until reloaded from the CSV; a
+    `_reindex` copies them forward missing. Guarded by
     `tests/test_csv_literal_na.py`.
 18. **A duplicate registration read as a succession.** A `DUPLICATE` record
     names the LEI it duplicates as its successor, so the pair is one entity
