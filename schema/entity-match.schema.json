@@ -181,6 +181,11 @@
             "pattern": "^AUTO(:[0-9]+,[0-9]+)?$",
             "description": "name-token only. Counts two words equal when they are within Elasticsearch's fuzziness edit budget, so a one-letter typo no longer costs the whole word. \"AUTO\" is AUTO:3,6: no edits below 3 letters, one below 6, two from 6 on. \"AUTO:4,6\" leaves three-letter words, mostly initials, to exact matching. Absent means exact words."
           },
+          "legal_forms": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "name-token only. Legal forms (\"GmbH\", \"LLC\", \"S.r.l.\") dropped from both names before they are compared, so a shared legal form never counts as name evidence and a name that is only a legal form is not evaluable. Entries are folded like name_clean. A multi-word entry also matches as one token, which is how a dotted form arrives. The phonetic arms stop legal forms in their analyzers instead, since their tokens are sound codes."
+          },
           "exact_subfield": { "type": "string" },
           "fuzzy_subfield": { "type": "string" },
           "fuzzy_scale": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -211,7 +216,8 @@
                 "fields": true,
                 "subfield": true,
                 "cross_field": true,
-                "fuzzy_edits": true
+                "fuzzy_edits": true,
+                "legal_forms": true
               }
             }
           },
@@ -220,7 +226,9 @@
               "properties": { "type": { "const": "name-phonetic" } },
               "required": ["type"]
             },
-            "then": { "not": { "required": ["fuzzy_edits"] } }
+            "then": {
+              "not": { "anyOf": [{ "required": ["fuzzy_edits"] }, { "required": ["legal_forms"] }] }
+            }
           },
           {
             "if": { "properties": { "type": { "const": "address" } }, "required": ["type"] },

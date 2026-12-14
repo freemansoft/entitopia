@@ -68,7 +68,7 @@ Work through these, consulting the documents above for the specifics:
 - **Document ID** — a natural key, or a composite. The profiler tests uniqueness and distinguishes real collisions (key is wrong) from byte-identical rows (composite correctly collapses them).
 - **Analyzers** — only if this dataset carries identity fields to match on.
 - **Enrichment** — only if it decorates another index.
-- **Signals** — which fields become scored evidence, and at what weight.
+- **Signals** — which fields become scored evidence, and at what weight. Name signals also need the population's legal forms kept out (2d).
 - **Seeding** — which of those signals may _retrieve_ candidates (`candidates.seed_signals`), not merely score them. This is a separate decision from weight and it sets the ceiling on recall: a pair the seed query never returns cannot be scored at any threshold.
 - **Junk values** — `ignore_values`, keyed by field path, for placeholders that would otherwise read as evidence.
 
@@ -115,6 +115,32 @@ Most datasets cannot say whether a match is right, so a sweep's score stays an o
 **When the data records parents as well as successors, only the successor is truth.** GLEIF records both: an inactive entity's own successor, and each entity's direct and ultimate parent, fund manager, umbrella fund, master fund and head office. A parent may share its subsidiary's name and headquarters, so the pair can score like a succession, but the parent did not take the business over, and counting it as truth makes recall a measure of how often parents are retrieved. Make the recorded successor the one `truth` rule and every other relationship an `explains` rule. Declare each relationship in both directions (the predecessor naming the candidate as its parent, and the candidate naming the predecessor as its own), plus a `shared` rule for two entities with one parent, so a related pair stays out of the findings whichever side carries the field. A multi-step chain needs the same care: when A names B and B names C, the A–C pair is the registrar's own record, not a finding, so compute each chain's end before loading and explain pairs that share one, as the FDIC's `ULTCERT` already does. The truth rule itself must be a forward key, read from the predecessor's own field, because recall needs each predecessor's right answers as a fixed list. A reverse or shared rule puts them on other records, which only a search of the whole index could collect, so a pair could be tagged truth that recall never counts; `declared_links` refuses either kind as truth. [`GLEIF-Entities`](../GLEIF-Entities/README.md#sweeps) lists its rules.
 
 Anonymization follows the tag: the two entities of a `truth` pair may be named, because the registrar recorded that succession; an `explains` or `none` pair never may. The README's hazard 9 names the tests guarding each failure above.
+
+### 2d. Keep legal forms out of both name signals
+
+If your names carry legal forms (`LLC`, `Inc.`, `GmbH`, `S.r.l.`, `N.A.`), keep them out of the name evidence. A shared legal form says two parties are the same kind of company, not the same company. It is easy to miss, because it inflates the score by a few hundredths rather than producing an obvious false match. On GLEIF, pairs matching only on an exact address totalled 0.243, and a shared `GmbH` or `LLC` lifted them to 0.28–0.34. Two places need the list, because the two name signals see different tokens:
+
+- **`name-token` takes a `legal_forms` list.** It compares the words of the `clean` subfield, which keeps every word, so the signal deletes the listed forms from both names itself before comparing.
+- **The phonetic analyzers' stop filter must stop the same forms.** Phonetic subfields hold sound codes, and a code can't be matched against a word list. So a form has to be removed before encoding, by the stop filter in the analyzer chain (`carrier_suffix_stop`, `institution_word_stop`, `entity_word_stop`, `hospital_generic_stop` are the existing ones). Stop filters apply at index time: adding a form means reindexing the source before any sweep sees it.
+
+The effect on `name-token`, with `<A>`, `<B>` and `<C>` standing for distinctive name words:
+
+| Names compared                       | Score before | Score after   | Why                                              |
+| ------------------------------------ | ------------ | ------------- | ------------------------------------------------ |
+| `<A> GmbH` vs `<B> GmbH`             | 0.42         | 0.0           | Sharing a legal form is no evidence              |
+| `<A> <B> S.r.l.` vs `<A> <C> S.r.l.` | 0.58         | 0.42          | Only the real shared word counts                 |
+| `<A> GmbH` vs `<A> AG`               | 0.42         | 1.0           | A change of form no longer dilutes the same name |
+| `<A> S.r.l.` vs `<A> SRL`            | 0.42         | 1.0           | Two spellings of one form                        |
+| `GmbH` vs `<A> GmbH`                 | 0.75         | not evaluable | Nothing left to compare, like an absent name     |
+
+Write each entry the way the analyzer tokenizes it:
+
+- **Dotted forms become one token with spaces.** The standard tokenizer keeps `S.r.l.` whole and `punct_white` turns the dots into spaces, so the token is `s r l`. List `s r l`. `name-token` also drops the spaced spelling `S R L` when all three letters are present. A stop filter can't do that, so in the phonetic arms the spaced spelling survives. Never stop single letters to catch it: that deletes every initial in every name.
+- **A form that repeats a letter** (`s a s`, `l l c`) only matches as its dotted token in `name-token`. As loose words it would be `{s, a}` and strip the initials of `S. A. <A>`.
+- **Spelled-out forms are separate words.** In `name-token` list the phrase (`societa per azioni`); it is dropped when every word is present. In the stop filter list each word that is specific to the form (`azioni`), since the filter stops words one at a time.
+- **Accents are folded,** so `Società` arrives as `societa`. `legal_forms` entries are folded the same way, so either spelling works there. Stop-filter entries must be written folded.
+
+To find the forms, count them in your own data as the stop lists were counted (GLEIF-Entities' "Name stop list" describes the method). Look up the country's legal-form codes rather than guessing. Then add your config to `SHIPPED` in `tests/test_legal_forms.py`, with the forms it must drop written in the test. `test_every_shipped_name_token_config_is_listed` fails until you do. The same module checks that each phonetic arm's stop filter covers every form your `legal_forms` names.
 
 ### 3. Verify against a live cluster
 

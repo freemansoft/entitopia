@@ -5,6 +5,7 @@ tested without an Elasticsearch cluster.
 """
 
 import re
+import unicodedata
 
 # A phone that is one digit repeated (0000000000, 1111111111) is a placeholder,
 # not a phone number. Left alone these cluster thousands of unrelated carriers.
@@ -35,6 +36,87 @@ def containment(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / min(len(a), len(b))
+
+
+_NOT_WORD = re.compile(r"[\W_]+")
+
+
+class LegalForms:
+    """The legal forms one `name-token` signal drops from names before comparing them.
+
+    A shared "GmbH" or "LLC" says both parties are companies of one kind, not
+    that they are one company, so it must never count as name evidence.
+    `name_clean` keeps legal forms as ordinary words, so the signal drops them
+    itself; changing the analyzer instead would mean reindexing every source.
+
+    A form reaches the scorer in one of two shapes. Written with dots
+    ("S.r.l.", "e.V.", "L.L.C.") it is one token with spaces in it, "s r l",
+    because the standard tokenizer keeps the dotted run whole and `punct_white`
+    turns the dots into spaces afterwards. Written with spaces ("S R L",
+    "e. V.") it is separate words. So every form is dropped as a whole token,
+    and a multi-word form is also dropped as words when every one of them is
+    present; dropping each letter on its own would delete initials that are
+    part of a name. Token sets carry no order, so "all present" is the closest
+    available test.
+
+    A form that repeats a word ("s a s", "l l c") is matched as a whole token
+    only. Its words as a set are fewer than the form ("s a s" is {s, a}), so
+    the word test would strip a lone "s" and "a" from any name holding both.
+    """
+
+    def __init__(self, single: frozenset[str], multi: dict[str, list[frozenset[str]]]):
+        self.single = single
+        # Keyed by one of each form's words, so a name containing none of the
+        # keys skips every multi-word check. Scoring calls this for every pair.
+        self.multi = multi
+
+    def __bool__(self):
+        return bool(self.single or self.multi)
+
+
+def _fold(text: str) -> list[str]:
+    """Words as `name_clean` would index them: accents folded, case folded, punctuation split."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return _NOT_WORD.sub(" ", stripped.casefold()).split()
+
+
+def parse_legal_forms(entries) -> LegalForms:
+    """Fold a config's `legal_forms` list into the shape `strip_legal_forms` reads.
+
+    Entries are folded like `name_clean`, so a config may write "S.r.l." or
+    "Società" as the form appears in the data. Called when the signal is built,
+    so an entry that folds to nothing stops the run before any pair is scored,
+    rather than silently matching nothing.
+    """
+    single: set[str] = set()
+    multi: dict[str, list[frozenset[str]]] = {}
+    for entry in entries or []:
+        folded = _fold(str(entry))
+        if not folded:
+            raise ValueError(f"legal_forms entry {entry!r} folds to no word")
+        single.add(" ".join(folded))
+        form = frozenset(folded)
+        if len(folded) > 1 and len(form) == len(folded):
+            multi.setdefault(min(form), []).append(form)
+    return LegalForms(frozenset(single), multi)
+
+
+def strip_legal_forms(tokens: set[str], forms: LegalForms) -> set[str]:
+    """The name's tokens with every listed legal form removed.
+
+    Each multi-word form is tested against the original name rather than
+    against what an earlier form left, so overlapping forms ("s a s", "s p a")
+    give the same result in any list order.
+    """
+    if not forms or not tokens:
+        return tokens
+    drop = tokens & forms.single
+    for key in tokens.intersection(forms.multi):
+        for form in forms.multi[key]:
+            if form <= tokens:
+                drop |= form
+    return tokens - drop if drop else tokens
 
 
 def blended_overlap(a: set[str], b: set[str]) -> float | None:

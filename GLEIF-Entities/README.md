@@ -331,7 +331,9 @@ list holds generic words as well as legal forms (`street`, `owner`, `ii`,
 means. A name made only of stopped words has no phonetic tokens and the phonetic
 signals read it as not evaluable; in a seeded sample of 5,000 names that was 2
 US names (0.04%) and 4 worldwide (0.08%). The `name-token` signal reads the
-unstopped `clean` subfield and still scores them.
+unstopped `clean` subfield and still scores them, except for the legal forms its
+`legal_forms` list removes first. A name that is nothing but legal forms is
+not evaluable there either (see "Legal forms in both name signals" below).
 
 The legal forms on this list that the anonymization scanner's suffix list
 lacked were added to it in the same change (`LIMITED`, `HOLDING`,
@@ -387,7 +389,7 @@ What the additions reach, counted on `entities-2026.11.27-000001` after the
 reload: 5,425 of the German population's 13,184 names carry at least one of
 the 33, against 230 of the US population's 14,468, and 36 German names (12
 US) are left with no phonetic code at all, which the phonetic signals read as
-not evaluable and `name-token` still scores. The US sweeps' recall did not
+not evaluable and `name-token` still scored at the time. The US sweeps' recall did not
 move (under "German sweeps").
 
 `tests/test_gleif_analysis.py` pins the additions on the analyzers
@@ -439,6 +441,59 @@ analyzers, and one name with and without `in liquidazione`, as an `S.p.A.` and
 as a partnership, keeps identical codes. The anonymization scanner's suffix
 list gained `S.p.A.`, `S.a.s.` and `S.n.c.` with their undotted spellings
 (`test_country_stop_list_legal_forms_are_extracted`).
+
+### Legal forms in both name signals
+
+The lists above were cut by frequency, so a legal form under 1% stayed in
+unless it was another spelling of a stopped one. That was harmless while legal
+forms were only a phonetic question. It stopped being harmless once
+`name-token` was found crediting them. On the absorption sweeps' tune half, a
+pair matching only on an exact headquarters address totals 0.243, and a
+shared `GmbH`, `S.r.l.` or `LLC` lifted many such pairs to 0.28–0.34. Two
+rules now hold, and `tests/test_legal_forms.py` fails if either slips:
+
+- Every GLEIF sweep's `name-token` signal carries one `legal_forms` list, the
+  US, German and Italian forms together. The country configs must stay the US
+  config with only the country changed. The listed forms are deleted from both
+  names before their words are compared.
+- `entity_word_stop` stops every form that list names, so the phonetic arms
+  never encode one either.
+
+What the second rule added (2026-11-29). The count in brackets is how many
+loaded documents carry the token:
+
+- **US and common-law forms:** `llp` (27,788), `plc` (7,818), `incorporated` (1,878), `pc` (676),
+  `pllc`, `lllp`, and the dotted `l l p`, `p c`, `p l l c`.
+- **German:** `aktiengesellschaft` (1,992), `se` (1,793), `ohg` (758), `kgaa` (240),
+  `vvag` (193), `partg`, `partgmbb`, `mbb`, the dotted `g m b h`, `co kg` and
+  `e g`, and the words of `eingetragene Genossenschaft` and `eingetragener
+Verein`.
+- **Italian:** `srls` (624), `sapa`, `scarl`, `scrl`, the dotted `s r l s`, `s a p a`,
+  `s c a r l`, `s c r l` and `s s`, and the words of the spelled-out forms
+  (`azioni`, `accomandita`, `collettivo`, `nome`, `consortile`).
+
+A dotted form is listed as its single token. Listing its letters would stop
+every initial `S`, `R` or `L` in every name. So a form typed with spaces
+between its letters (`S R L`) still reaches the phonetic arms as loose letters;
+`name-token` drops it only when every letter is present. The additions took
+effect when `entities` was reindexed into `entities-2026.12.13-000001`.
+
+What this does to a pair, with `<A>`, `<B>` and `<C>` standing for
+distinctive name words:
+
+| Names compared                       | `name-token` before | after         | phonetic codes after            |
+| ------------------------------------ | ------------------- | ------------- | ------------------------------- |
+| `<A> GmbH` vs `<B> GmbH`             | 0.42                | 0.0           | unchanged (`gmbh` was stopped)  |
+| `<A> <B> S.r.l.` vs `<A> <C> S.r.l.` | 0.58                | 0.42          | unchanged (`s r l` was stopped) |
+| `<A> GmbH` vs `<A> AG`               | 0.42                | 1.0           | unchanged (both were stopped)   |
+| `<A> <B> LLP` vs `<C> LLP`           | 0.38                | 0.0           | `LP` no longer encoded          |
+| `GmbH` vs `<A> GmbH`                 | 0.75                | not evaluable | not evaluable, as before        |
+
+Dropping a shared form can only lower a pair's name score. Scores rose where
+the two names carried different forms, or one carried none, because the form
+no longer dilutes an identical name. That rise is why the reading lists grew
+in the 2026-12-13 sweeps (the top-level README's closed item has the figures),
+and why their precision is an open item there.
 
 ## Phonetic encoders
 
