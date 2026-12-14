@@ -40,6 +40,7 @@ import pytest
 from matching.candidates import CandidateFinder
 from matching.declared import DeclaredLinks
 from matching.documents import EntityDoc, ScoringContext
+from matching.name_variants import fold_words
 from matching.population import PopulationSelector
 from matching.signals import build_signal
 from utils import file_utils
@@ -165,6 +166,49 @@ def test_name_variant_rules_label_related_names_and_spare_legal_form_changes(
     pred, cand = doc("K1", left), doc("K2", right)
     assert links.labels(pred, cand, ScoringContext()) == expected
     assert links.classify(pred, cand, ScoringContext()) == ("none", None)
+
+
+_ALL_STEPS = sorted(
+    path.parent.name
+    for path in (Path("GLEIF-Entities") / "configuration").glob("*/entity-match.json")
+)
+
+
+def _has_name_variant_rule(config):
+    block = getattr(config, "declared_links", None)
+    return block is not None and any(r.kind == "name-variant" for r in block.rules)
+
+
+def _folded(entries):
+    return {" ".join(fold_words(entry)) for entry in entries or []}
+
+
+@pytest.mark.parametrize("step", _ALL_STEPS)
+def test_label_legal_forms_cover_every_scorer_legal_form(step):
+    """Every legal form a name-token signal ignores, the label rules ignore too.
+
+    The scorer drops its `legal_forms` before comparing names, so `X Stiftung`
+    and `X GmbH` score as one name. If the label rules kept `stiftung` as a
+    word, the same two names would read to them as different names that
+    differ by a word, and a pure legal-form change, how a company
+    re-registers, could be labelled related and skipped by a reader. The two
+    lists are maintained in different places (each signal, and
+    `declared_links`), so one gaining an entry the other lacks is exactly
+    the drift this catches. Compared after the label rules' own folding, so
+    `S.r.l.` and `s r l` count as one form.
+    """
+    config = _load(step)
+    if not _has_name_variant_rule(config):
+        pytest.skip("{} has no name-variant rule".format(step))
+    labelled = _folded(getattr(config.declared_links, "legal_forms", None))
+    missing = set()
+    for signal_config in config.signals:
+        if signal_config.type == "name-token":
+            missing |= _folded(getattr(signal_config, "legal_forms", None)) - labelled
+    assert not missing, (
+        "legal forms the scorer ignores but declared_links.legal_forms does "
+        "not: {}".format(sorted(missing))
+    )
 
 
 @pytest.mark.parametrize("step", SWEEPS)

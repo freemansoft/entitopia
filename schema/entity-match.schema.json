@@ -344,7 +344,7 @@
         "legal_forms": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Legal forms, for example gmbh or llc, that name-variant rules remove before comparing two names, so a change of legal form alone is never read as a variant. Shared by every name-variant rule. Kept apart from the index's stop list, which also removes role words and series tokens and would make every role-word pair look identical."
+          "description": "Legal forms, for example gmbh or llc, that name-variant rules remove before comparing two names, so a change of legal form alone is never read as a variant. Shared by every name-variant rule. Kept apart from the index's stop list, which also removes role words and series tokens and would make every role-word pair look identical. Should hold every legal form a name-token signal drops: a form the scorer ignores but these rules keep makes a pure legal-form change (Stiftung to GmbH) read as two names differing by a word."
         },
         "rules": {
           "type": "array",
