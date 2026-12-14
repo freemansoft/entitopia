@@ -135,6 +135,18 @@ NAME_VARIANT_LOCATION = "HQ_LOCAL"
         # them and a company form is a re-registration and must stay unlabelled.
         ("ZORVEK Stiftung", "ZORVEK GmbH", []),
         ("ZORVEK Trust", "ZORVEK LLC", []),
+        # A spelled-out Italian form keeps its preposition `a` when only the
+        # words around it are listed, and the series rule then reads that `a`
+        # as a fund letter. Two registered-looking re-registrations in the
+        # 0.95 re-read were labelled this way before the whole phrases were
+        # listed.
+        (
+            "ZORVEK Societa Consortile a Responsabilita Limitata",
+            "ZORVEK S.r.l.",
+            [],
+        ),
+        ("ZORVEK Società consortile per azioni", "ZORVEK S.p.A.", []),
+        ("ZORVEK Società cooperativa a r.l.", "ZORVEK S.r.l.", []),
         # Accepted deliberately: the names differ by a role word, whatever the
         # legal forms do.
         ("ZORVEK GmbH", "ZORVEK Holding AG", ["gleif-name-role-word"]),

@@ -141,7 +141,13 @@
       "societa in nome collettivo",
       "societa cooperativa",
       "societa semplice",
-      "societa consortile"
+      "societa consortile",
+      "societa consortile a responsabilita limitata",
+      "societa cooperativa a responsabilita limitata",
+      "societa consortile per azioni",
+      "societa cooperativa per azioni",
+      "a responsabilita limitata",
+      "consortile"
     ],
     "rules": [
       {
