@@ -47,7 +47,7 @@ class DeclaredRule:
     # reference sits on the candidate rather than the predecessor).
     reverse: bool = False
     # Only a name-variant rule uses these. The location must match so two
-    # unrelated companies that share a common name word are not tagged related.
+    # unrelated companies that share a common name word are not labelled related.
     same_field: str | None = None
     legal_forms: tuple[tuple[str, ...], ...] = ()
     variant_words: frozenset[str] = frozenset()
@@ -148,7 +148,7 @@ def _refuse_bad_name_variant(raw, reverse: bool) -> None:
     if not getattr(raw, "same_field", None):
         raise ValueError(
             "declared_links rule {!r}: a name-variant rule needs same_field, "
-            "or any two companies sharing a name word would be tagged".format(
+            "or any two companies sharing a name word would be labelled".format(
                 raw.name
             )
         )

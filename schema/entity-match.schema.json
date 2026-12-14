@@ -386,7 +386,7 @@
               },
               "variant_regex": {
                 "type": "string",
-                "description": "Name-variant rules only. A pattern for whole words to ignore, for numbers, Roman numerals and single letters. A name-variant rule needs this or variant_words."
+                "description": "Name-variant rules only. A pattern for whole words to ignore, for numbers, Roman numerals and single letters. It is full-matched against each word after folding, and folded words are lowercase and accent-free with punctuation gone, so write [ivx]+, not [IVX]+, which loads and then never matches. A name-variant rule needs this or variant_words."
               }
             }
           }

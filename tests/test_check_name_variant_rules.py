@@ -1,11 +1,12 @@
-"""The check script shows what name-variant rules would tag, before a re-sweep.
+"""The check script shows what name-variant rules would label, before a re-sweep.
 
 Failure prevented: a related-by-name rule shipped without knowing how many
 registered successions it fires on. `classify` lets truth outrank explains, so
 those hits are invisible in a sweep's tags; they are the only stand-in for the
-undeclared real successions the rule would bury. The script counts each rule on
-its own, by current declared tag and score band, so the operator can see them
-and so a rule that fires on nothing is told apart from a missing rule.
+undeclared real successions a reader skipping its label would miss. The script
+counts each rule on its own, by current declared tag and score band, so the
+operator can see them and so a rule that fires on nothing is told apart from a
+missing rule.
 
 Names are invented (ZORVEK, TALMIRA); no fixture may name a real company.
 """

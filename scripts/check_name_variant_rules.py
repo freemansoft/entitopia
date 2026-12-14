@@ -17,8 +17,9 @@ the rules label instead, and a reader skipping labels would still miss them.
 
 With --review the rows come from a local hand-review file and are counted by
 verdict instead, which shows how many pairs a reviewer judged real the rule
-would take off the list. Output is counts only: the rows name the entities the
-matcher paired, and nothing printed here may identify one.
+would label, and so how many a reader skipping labels would miss. Output is
+counts only: the rows name the entities the matcher paired, and nothing printed
+here may identify one.
 """
 
 import argparse
