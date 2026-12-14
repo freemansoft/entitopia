@@ -252,7 +252,7 @@ Five configuration knobs shape this, all in the step's `entity-match.json`:
   | `<A> S.r.l.` vs `<A> SRL`            | 0.42   | 1.0           |
   | `GmbH` vs `<A> GmbH`                 | 0.75   | not evaluable |
 
-  The phonetic side, on GLEIF: `<A> <B> LLP` encoded as `[ALF, PT, LP]` before `LLP` joined the stop filter, and as `[ALF, PT]` after. [Adding a dataset](docs/adding-a-dataset.md#2d-keep-legal-forms-out-of-both-name-signals) explains how to write a new population's list. The DOT-Commercial, FDIC-Banks and GLEIF-Entities READMEs list the forms each of those populations drops.
+  The phonetic side, on GLEIF: `<A> <B> LLP` encoded as `[ALF, PT, LP]` before `LLP` joined the stop filter, and as `[ALF, PT]` after. [Adding a dataset](docs/adding-a-dataset.md#2d-keep-legal-forms-out-of-both-name-signals) explains how to write a new population's list. Each project README lists the forms its population drops.
 
 - **`ignore_values`** and **`max_shared_records`** — values that carry no evidence on a given field, and how many records may share an unknown value before it stops counting as identity. Both are keyed by field path with `"*"` as a default, because a value that is junk in one attribute is fine in another: `"0"` is not a VIN but is a real street number, and a phone tolerates more sharing than a VIN does.
 
