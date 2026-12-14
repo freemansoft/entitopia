@@ -20,6 +20,8 @@ from matching.tokens import (
     normalize_phone,
     normalize_text_identifier,
     parse_fuzzy_edits,
+    parse_legal_forms,
+    strip_legal_forms,
 )
 
 logger = logging.getLogger(__name__)
@@ -205,10 +207,16 @@ class NameOverlapSignal(Signal):
     """
 
     def __init__(self, config):
-        """Parse fuzzy_edits once, so a malformed value fails before any pair is scored."""
+        """Parse fuzzy_edits and legal_forms once, so a bad value fails before any pair is scored."""
         super().__init__(config)
         spec = getattr(config, "fuzzy_edits", None)
         self._fuzzy_thresholds = None if spec is None else parse_fuzzy_edits(spec)
+        forms = getattr(config, "legal_forms", None)
+        # Phonetic tokens are sound codes, so a word list cannot match them;
+        # the phonetic analyzers stop legal forms before encoding instead.
+        if forms and config.type != "name-token":
+            raise ValueError(f"legal_forms applies to name-token only, not {config.type}")
+        self._legal_forms = parse_legal_forms(forms)
 
     type_names = ("name-phonetic", "name-token")
 
@@ -233,9 +241,11 @@ class NameOverlapSignal(Signal):
 
         best = None
         for pred_field, cand_field in pairings:
+            # A shared legal form is not name evidence; a name that is only a
+            # legal form leaves an empty set and so scores None, not 0.0.
             score = overlap(
-                pred.token_set(pred_field, subfield),
-                cand.token_set(cand_field, subfield),
+                strip_legal_forms(pred.token_set(pred_field, subfield), self._legal_forms),
+                strip_legal_forms(cand.token_set(cand_field, subfield), self._legal_forms),
             )
             if score is not None and (best is None or score > best):
                 best = score

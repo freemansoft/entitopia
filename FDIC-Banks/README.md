@@ -175,6 +175,28 @@ made only of stopped words (for example a bare "First National Bank") has no
 phonetic tokens and the phonetic signals read it as not evaluable; the
 `name-token` signal uses the unstopped `clean` subfield and still scores it.
 
+**Legal and charter forms are kept out of both name signals.** Both sweeps'
+`name-token` signal carries a `legal_forms` list: `n a`, `national association`,
+`fsb`, `f s b`, `ssb`, `s s b`, `inc`, `incorporated`, `co`, `company`, `corp`,
+`corporation`, `ltd`, `limited`. Those forms are deleted from both names before
+their words are compared. Two banks that share only `N.A.` therefore score 0.0
+on it, and `<A> Bank, N.A.` against `<A> Bank` is no longer diluted by the
+suffix one of them omits. A name that is nothing but listed forms is not
+evaluable. "First National Bank" is unaffected: `national` alone is not a
+form, so its words are still compared.
+
+`institution_word_stop` must stop every form that list names, so the phonetic
+arms do not credit one either (`tests/test_legal_forms.py`). Six were added on
+2026-11-29: `incorporated`, `limited`, `ssb`, and the dotted `n a`, `f s b` and
+`s s b`. The counts in brackets are documents carrying each token then: `f s b`
+(171), `n a` (121), `ssb` (101); `limited` and `incorporated` were on none. A
+dotted form is listed as the one token the analyzer produces (`N.A.` becomes
+`n a`), never as its letters, which would stop every `N` or `A` initial. The
+additions took effect when `institutions` was reindexed into
+`institutions-2026.12.13-000001`. Measured on the tune half against a replay
+with the scoring change alone, the stop-list additions moved the reappearance
+sweep's registered successions at 0.95 from 155 to 165.
+
 The ingest pipeline derives `WEB_DOMAIN` from `WEBADDR`: lowercased, with the
 scheme, a leading `www.` and any path, query or fragment removed, so
 `http://www.example.com/`, `https://example.com/path` and `EXAMPLE.COM` all

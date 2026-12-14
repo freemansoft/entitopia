@@ -4,5 +4,8 @@
   "source": "Facility_Affiliation.csv",
   "id_field": ["Ind_PAC_ID", "Facility Affiliations Certification Number"],
   "num_rows": null,
-  "skip_rows": 0
+  "skip_rows": 0,
+  "na_values": {
+    "Provider Middle Name": ["N/A"]
+  }
 }

@@ -47,6 +47,22 @@
       "weight": 0.0876,
       "fields": ["NAME", "PRIORNAME1"],
       "subfield": "clean",
+      "legal_forms": [
+        "n a",
+        "national association",
+        "fsb",
+        "f s b",
+        "ssb",
+        "s s b",
+        "inc",
+        "incorporated",
+        "co",
+        "company",
+        "corp",
+        "corporation",
+        "ltd",
+        "limited"
+      ],
       "cross_field": true
     },
     {

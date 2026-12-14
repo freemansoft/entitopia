@@ -331,7 +331,9 @@ list holds generic words as well as legal forms (`street`, `owner`, `ii`,
 means. A name made only of stopped words has no phonetic tokens and the phonetic
 signals read it as not evaluable; in a seeded sample of 5,000 names that was 2
 US names (0.04%) and 4 worldwide (0.08%). The `name-token` signal reads the
-unstopped `clean` subfield and still scores them.
+unstopped `clean` subfield and still scores them, except for the legal forms its
+`legal_forms` list removes first. A name that is nothing but legal forms is
+not evaluable there either (see "Legal forms in both name signals" below).
 
 The legal forms on this list that the anonymization scanner's suffix list
 lacked were added to it in the same change (`LIMITED`, `HOLDING`,
@@ -387,7 +389,7 @@ What the additions reach, counted on `entities-2026.11.27-000001` after the
 reload: 5,425 of the German population's 13,184 names carry at least one of
 the 33, against 230 of the US population's 14,468, and 36 German names (12
 US) are left with no phonetic code at all, which the phonetic signals read as
-not evaluable and `name-token` still scores. The US sweeps' recall did not
+not evaluable and `name-token` still scored at the time. The US sweeps' recall did not
 move (under "German sweeps").
 
 `tests/test_gleif_analysis.py` pins the additions on the analyzers
@@ -439,6 +441,60 @@ analyzers, and one name with and without `in liquidazione`, as an `S.p.A.` and
 as a partnership, keeps identical codes. The anonymization scanner's suffix
 list gained `S.p.A.`, `S.a.s.` and `S.n.c.` with their undotted spellings
 (`test_country_stop_list_legal_forms_are_extracted`).
+
+### Legal forms in both name signals
+
+The lists above were cut by frequency, so a legal form under 1% stayed in
+unless it was another spelling of a stopped one. That was harmless while legal
+forms were only a phonetic question. It stopped being harmless once
+`name-token` was found crediting them. On the absorption sweeps' tune half, a
+pair matching only on an exact headquarters address totals 0.243, and a
+shared `GmbH`, `S.r.l.` or `LLC` lifted many such pairs to 0.28–0.34. Two
+rules now hold, and `tests/test_legal_forms.py` fails if either slips:
+
+- Every GLEIF sweep's `name-token` signal carries one `legal_forms` list, the
+  US, German and Italian forms together. The country configs must stay the US
+  config with only the country changed. The listed forms are deleted from both
+  names before their words are compared.
+- `entity_word_stop` stops every form that list names, so the phonetic arms
+  never encode one either.
+
+What the second rule added (2026-11-29). The count in brackets is how many
+loaded documents carry the token:
+
+- **US and common-law forms:** `llp` (27,788), `plc` (7,818), `incorporated` (1,878), `pc` (676),
+  `pllc`, `lllp`, and the dotted `l l p`, `p c`, `p l l c`.
+- **German:** `aktiengesellschaft` (1,992), `se` (1,793), `ohg` (758), `kgaa` (240),
+  `vvag` (193), `partg`, `partgmbb`, `mbb`, the dotted `g m b h`, `co kg` and
+  `e g`, and the words of `eingetragene Genossenschaft` and `eingetragener
+Verein`.
+- **Italian:** `srls` (624), `sapa`, `scarl`, `scrl`, the dotted `s r l s`, `s a p a`,
+  `s c a r l`, `s c r l` and `s s`, and the words of the spelled-out forms
+  (`azioni`, `accomandita`, `collettivo`, `nome`, `consortile`).
+
+A dotted form is listed as its single token. Listing its letters would stop
+every initial `S`, `R` or `L` in every name. So a form typed with spaces
+between its letters (`S R L`) still reaches the phonetic arms as loose letters;
+`name-token` drops it only when every letter is present. The additions took
+effect when `entities` was reindexed into `entities-2026.12.13-000001`.
+
+What this does to a pair, with `<A>`, `<B>` and `<C>` standing for
+distinctive name words:
+
+| Names compared                       | `name-token` before | after         | phonetic codes after            |
+| ------------------------------------ | ------------------- | ------------- | ------------------------------- |
+| `<A> GmbH` vs `<B> GmbH`             | 0.42                | 0.0           | unchanged (`gmbh` was stopped)  |
+| `<A> <B> S.r.l.` vs `<A> <C> S.r.l.` | 0.58                | 0.42          | unchanged (`s r l` was stopped) |
+| `<A> GmbH` vs `<A> AG`               | 0.42                | 1.0           | unchanged (both were stopped)   |
+| `<A> <B> LLP` vs `<C> LLP`           | 0.38                | 0.0           | `LP` no longer encoded          |
+| `GmbH` vs `<A> GmbH`                 | 0.75                | not evaluable | not evaluable, as before        |
+
+Dropping a shared form can only lower a pair's name score. Scores rose where
+the two names carried different forms, or one carried none, because the form
+no longer dilutes an identical name. That rise is why the reading lists grew
+in the 2026-12-13 sweeps (the top-level README's closed item has the figures).
+Their 0.95 interval was re-read the same day, and about half of it is still
+real ("Re-read after legal forms stopped counting").
 
 ## Phonetic encoders
 
@@ -525,28 +581,39 @@ two sections.
 lack a street, a city or a region (`LEGAL_REGION` is blank on 26.0% of
 records, mostly outside the US). 10,809 US records have no `HQ_LOCAL`.
 
-**The loader reads literal "NA"-like strings as missing.** `pd.read_csv`
-keeps its default `na_values`, so a whole cell reading `NA`, `N/A`, `n/a`,
-`NULL`, `null` or `None` loads as no value. In this file that is:
+**Literal "NA"-like strings: placeholders stay missing, values load.** The
+shared loader used to read a whole cell `NA`, `N/A`, `n/a`, `NULL`, `null` or
+`None` as no value (root README hazard 11). It now loads every cell as
+written, and this step's `index-config.json` declares under `na_values` the
+columns whose literals are placeholders. In this file:
 
-| Column(s)                      | Values read as missing                               |
-| ------------------------------ | ---------------------------------------------------- |
-| `ENTITY_STATUS`                | 9,133 `NULL`, GLEIF's own value; the field is absent |
-| `LEGAL_COUNTRY` / `HQ_COUNTRY` | 109 / 103 `NA`, the ISO code for Namibia             |
-| `LEGAL_STREET` / `HQ_STREET`   | 4,562 / 4,547, almost all `N/A`                      |
-| `LEGAL_CITY` / `HQ_CITY`       | 4,385 / 4,389, almost all `N/A`                      |
-| `LEGAL_POSTAL` / `HQ_POSTAL`   | 166 / 165                                            |
-| `OTHER_NAMES` (whole cell)     | 25                                                   |
-| `LEGAL_NAME`                   | 1 `NA`                                               |
+| Column(s)                      | Literal cells                            | Now              |
+| ------------------------------ | ---------------------------------------- | ---------------- |
+| `ENTITY_STATUS`                | 9,133 `NULL`, GLEIF's own value          | loads as `NULL`  |
+| `LEGAL_COUNTRY` / `HQ_COUNTRY` | 109 / 103 `NA`, the ISO code for Namibia | loads as `NA`    |
+| `LEGAL_NAME`                   | 1 `NA`                                   | loads as `NA`    |
+| `LEGAL_STREET` / `HQ_STREET`   | 4,562 / 4,547, almost all `N/A`          | declared missing |
+| `LEGAL_CITY` / `HQ_CITY`       | 4,385 / 4,389, almost all `N/A`          | declared missing |
+| `LEGAL_POSTAL` / `HQ_POSTAL`   | 166 / 165                                | declared missing |
+| `OTHER_NAMES` (whole cell)     | 25                                       | declared missing |
 
-The placeholders (`N/A` streets and cities) are better absent. They are also
-why `HQ_LOCAL`, `LEGAL_LOCAL` and `OTHER_NAMES` sit 17, 20 and 25 documents
-short of a strict count of non-blank CSV cells: every one of those rows has a
-part that pandas read as missing. The rest is a real loss. The predecessor
-population selects `INACTIVE` US records, so neither the absent `NULL` status
-nor the absent Namibian country changes it, but a candidate filter or signal
-that read either field would have to allow for it. A `term` query for
-`ENTITY_STATUS` `NULL` finds nothing; use `must_not exists`. See hazard 17.
+The placeholders stay absent because `HQ_LOCAL` and `LEGAL_LOCAL` are built
+from street and city, and the address signal does not read `ignore_values`:
+loaded as text, `N/A | N/A` would be one shared address on thousands of
+entities. They are also why `HQ_LOCAL`, `LEGAL_LOCAL` and `OTHER_NAMES` sit 17,
+20 and 25 documents short of a strict count of non-blank CSV cells.
+
+**Every index loaded before this change still lacks the values**, including
+`entities-2026.12.13-000001` and its predecessors: there a `term` query for
+`ENTITY_STATUS` `NULL` finds nothing, and `must_not exists` is the way to find
+those records. A reload from the CSV (`index-populate`) fixes it; a `_reindex`
+does not, because it copies each document's `_source` from the old index
+and so carries the missing values forward. The sweeps are not expected to
+move: the predecessor population selects `INACTIVE` US records, so neither
+value enters it, and no candidate query or signal reads `ENTITY_STATUS` or
+`LEGAL_COUNTRY`. A Namibian candidate's pair summary shows `NA` where it showed
+nothing, and the one `NA` legal name can now be retrieved and scored as a name.
+See hazard 17.
 
 ## Hazards
 
@@ -637,13 +704,15 @@ that read either field would have to allow for it. A `term` query for
     succeeded. The pipeline splits every column `EntityColumns.list_valued()`
     names, read from the prepare script itself so a new list column cannot be
     missed. Guarded by `test_list_columns_are_split`.
-17. **The loader turns a literal `NA`, `N/A` or `NULL` into no value.**
-    `utils/csv_load_utils.py` reads with pandas' default `na_values`, which
-    every project's load shares, so Namibia's country code `NA` and GLEIF's
-    `ENTITY_STATUS` `NULL` load as absent (counts under "Loading"). Nothing
-    errors and the count matches. Nothing guards this: changing the loader
-    would change what the other projects load, so it is recorded rather than
-    fixed here.
+17. **The loader turned a literal `NA`, `N/A` or `NULL` into no value.**
+    `utils/csv_load_utils.py` read with pandas' default `na_values`, which
+    every project's load shared, so Namibia's country code `NA` and GLEIF's
+    `ENTITY_STATUS` `NULL` loaded as absent (counts under "Loading"). Nothing
+    errored and the count matched. Fixed: only a blank cell is missing, and
+    this step declares its placeholder columns in `na_values`. Indexes loaded
+    before the fix still lack the values until reloaded from the CSV; a
+    `_reindex` copies them forward missing. Guarded by
+    `tests/test_csv_literal_na.py`.
 18. **A duplicate registration read as a succession.** A `DUPLICATE` record
     names the LEI it duplicates as its successor, so the pair is one entity
     with one name: the easiest recall there is, and none of it real. The sweep
@@ -1912,6 +1981,74 @@ from 0.90 to 0.95, at one row in ten.
 These are pairs, and one predecessor can give several (the predecessor counts
 are in brackets). Doubling for the tune half gives the whole population.
 
+### Re-read after legal forms stopped counting
+
+On 2026-12-13 the name signals stopped counting legal forms ("Legal forms in
+both name signals"). Names that differ only in their form now score as a full
+name match, and the 0.95+ interval grew. Its dated undeclared pairs in the
+report half went from 49 to 85 in the US, 82 to 99 in Germany and 26 to 30 in
+Italy. The interval was read again the same day, from that day's full sweeps
+(`lei-absorption*-pairs-2026.12.13-000001`), with the rubric and the
+conventions above: report half, `--declared none`, seed 42, 40 pairs per
+country and all 30 Italian ones.
+
+`sample_declared_bands.py` draws on fixed intervals that end at `0.9+`. A
+60-pair draw from that interval would have held about 20 US pairs at 0.95 and
+above. So the draw called the script's own functions (`read_pair_sources`,
+`select_half`, `sample_bands`) with the intervals `(0.9, 0.95)` and set the
+undated stratum aside (follow-up 9). Rows an earlier sample had judged kept
+their verdicts: 8 US, 16 German and 23 Italian. The draws and verdicts are in
+`data/review/*-2026.12.13.jsonl`, which git ignores.
+
+| Country | Undeclared pairs, Nov → Dec | Sample | `real` | `explained-missed` | `look-alike` | `real` share (interval) | Estimated `real` pairs | Before     |
+| ------- | --------------------------- | ------ | ------ | ------------------ | ------------ | ----------------------- | ---------------------- | ---------- |
+| US      | 49 → 85                     | 40     | 16     | 24                 | 0            | 40.0% (29.6%–51.3%)     | 34 (25–44)             | 24 (13–36) |
+| DE      | 82 → 99                     | 40     | 18     | 21                 | 1            | 45.0% (33.6%–56.9%)     | 45 (33–56)             | 40 (29–51) |
+| IT      | 26 → 30                     | 30     | 16     | 14                 | 0            | 53.3%                   | 16                     | 12         |
+
+The interval is computed as in the table above, and "Before" is that table's
+estimate for 0.95 and above.
+
+**The threshold holds.** The `real` share at 0.95 and above is 40% to 53%,
+against 46% to 50% before. The list is longer and yields about as well per
+row, so it holds more real successions: about 10 more in the US, 5 in Germany
+and 4 in Italy.
+
+**What the rows are,** with invented placeholders:
+
+- **`real`, a legal-form difference.** 13 of the 50 are names that differ only
+  in their legal form, the pairs the change exists to lift: `<ENTITY-A> Inc.`
+  to `<ENTITY-A> LLC` or `Co.`, an `L.P.` to an `LLC`, `<ENTITY-A>, LLP` to
+  `<ENTITY-A>`, a sole trader re-registered as an `S.R.L.`, a spelled-out
+  `società a responsabilità limitata` against `S.R.L.`, and a consortium
+  company against an `S.R.L.` or `S.p.A.` of its name. Six are American, seven
+  Italian, none German.
+- **`real`, the same name.** Most of the rest are again one name in one town
+  under two LEIs: all 18 German rows, 9 US and 7 Italian.
+- **`explained-missed`, US.** 18 of the 24 are numbered or parallel fund
+  vehicles of one sponsor, and 5 a holding against its subsidiary or parent.
+- **`explained-missed`, Germany.** 12 of the 21 are a `GmbH & Co. KG` paired
+  with its own `GmbH` or general partner, 5 a cooperative bank or company
+  paired with its own foundation (`<ENTITY-B> eG -> Stiftung der <ENTITY-B>`),
+  and the rest numbered vehicles and group companies.
+
+**Judgement calls**, which the estimates above follow as marked:
+
+- **German partnerships.** 11 rows pair a `GmbH & Co. KG` with a company of
+  its name at one address. They are `explained-missed`, as before. Read as
+  successions (_Anwachsung_), German `real` is 29 of 40 (72.5%, 60.8%–81.8%).
+- **A successor recorded elsewhere.** In 15 rows GLEIF records the
+  predecessor's successor as another entity, usually a parent or a merging
+  bank, never the candidate. Where a company of the same name carries on in
+  the same town, the row is `real`, as the earlier samples ruled; there are 5.
+- **Italy.** Two consortium companies paired with a company of their name, and
+  an `S.R.L.` paired with an older `S.P.A.` of its name, are `real`. Read as
+  related, Italian `real` is 13 of 30.
+
+**Not read:** the 0.90–0.95 interval drawn beside it (40, 40 and 22 pairs, in
+the same files), and the 15-per-interval draws of every sweep, which include
+the first samples of the German and Italian reappearance sweeps.
+
 ### Verdict
 
 **It works as a ranked review list, not as a detector.** In every country the
@@ -1924,7 +2061,8 @@ below 0.80 the rows are look-alikes.
   at 0.90 differs sixteen-fold between the US and Italy, but the undeclared
   `real` share at 0.95 and above is within four points in all three. The
   stopping point for a review list does not need tuning per country. Going on
-  to 0.90 pays only in the US.
+  to 0.90 pays only in the US. It still held after legal forms stopped
+  counting ("Re-read after legal forms stopped counting").
 - **The US and Germany yield alike; Italy yields less but reads best.** About
   42 likely real successions per half in the US, 43 in Germany and 14 in
   Italy. Italy has the fewest undeclared pairs to read because it already
@@ -2134,3 +2272,7 @@ none.
    the name-sharing registered links ("Recall against registered successors
    understates the sweeps") with each sweep's measurement, so a change that
    lowers it is seen and stopped. It is a figure to watch, not a target.
+9. **Any intervals in `sample_declared_bands.py`.** The script draws on
+   `DEFAULT_BANDS` only, so the 0.95 reading list cannot be sampled on its own
+   without calling its functions by hand ("Re-read after legal forms stopped
+   counting"). A `--bands` option would make that draw one command.

@@ -4,5 +4,10 @@
   "source": "DAC_NationalDownloadableFile.csv",
   "id_field": ["Ind_enrl_ID", "org_pac_id", "adrs_id"],
   "num_rows": null,
-  "skip_rows": 0
+  "skip_rows": 0,
+  "na_values": {
+    "Provider Middle Name": ["N/A"],
+    "adr_ln_1": ["N/A"],
+    "adr_ln_2": ["N/A"]
+  }
 }

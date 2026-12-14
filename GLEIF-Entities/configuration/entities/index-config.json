@@ -5,5 +5,14 @@
   "id_field": "LEI",
   "pipeline": "entities-pipeline-000001",
   "num_rows": null,
-  "skip_rows": 0
+  "skip_rows": 0,
+  "na_values": {
+    "LEGAL_STREET": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "HQ_STREET": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "LEGAL_CITY": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "HQ_CITY": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "LEGAL_POSTAL": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "HQ_POSTAL": ["N/A", "n/a", "NA", "NULL", "null", "None"],
+    "OTHER_NAMES": ["N/A", "n/a", "NA", "NULL", "null", "None"]
+  }
 }

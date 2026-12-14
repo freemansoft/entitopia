@@ -235,11 +235,25 @@ flowchart TB
 
 Retrieval and exclusion are wired to the same values on purpose. If a value could seed but not score — or the reverse — the sweep would retrieve candidates it then refuses to credit, which reads as a silent recall loss rather than an error.
 
-Four configuration knobs shape this, all in the step's `entity-match.json`:
+Five configuration knobs shape this, all in the step's `entity-match.json`:
 
 - **`candidates.seed_signals`** — which signals may retrieve, not merely corroborate. Each signal builds its own clauses, so this list is the whole extent of what the sweep can reach. A signal absent here still scores pairs; it just cannot widen the search. `agent` is deliberately excluded: 87 BOC-3 agents cover 519,139 filings, so seeding on one returns essentially random carriers.
 - **`signals[].conclusive`** — when this signal fires, report the pair even if the blended total falls under `min_total_score`. For evidence that is decisive rather than merely strong. A weighted average of eight signals cannot express "this one fact settles it": a shared VIN scored 1.0 at its original weight of 0.08 (0.16 since the rebalance), so a pair sharing nothing else totalled ~0.11 against a 0.35 floor and was discarded. Only the score floor is bypassed — `min_signals` and `require_identity_signal` still apply.
 - **`signals[].fuzzy_edits`** — on a `name-token` signal, `"AUTO"` counts two words equal when they are within Elasticsearch's `fuzziness: AUTO` edit budget (none up to 2 letters, one up to 5, two beyond, judged on the shorter word). `"AUTO:low,high"` moves the thresholds as Elasticsearch's own syntax does; `"AUTO:4,6"` leaves three-letter words, mostly initials, to exact matching. Both shipped projects leave it off, because on their real sweeps it added more unrelated pairs than typos (see the closed work item). Before turning it on for a new dataset, measure it by pair id as [`docs/adding-a-dataset.md`](docs/adding-a-dataset.md) describes. Exact words left a one-letter typo costing the whole distinctive word, and the phonetic signals fare worse: a typo changes the sound code while a look-alike with the same surname keeps it. `scripts/compare_name_matchers.py` measured the gap before this existed. It changes scoring only; a typo'd name is still retrieved only through a seed signal such as address or phone.
+- **`signals[].legal_forms`** — on a `name-token` signal, the legal forms (`LLC`, `GmbH`, `S.r.l.`) dropped from both names before they are compared. A shared legal form says two parties are the same kind of company, not the same company, so it must never create a match or be the only name evidence a pair has. A name that is nothing but a legal form scores `None`, like an absent name. `name_clean` keeps legal forms as words, so the signal drops them itself rather than requiring every source to be reindexed. A dotted form reaches the scorer as one token with spaces (`S.r.l.` becomes `s r l`) and a spaced one as separate words, so a multi-word entry matches either way, and an entry that repeats a letter (`s a s`) only as the dotted token, so it never strips a name's initials. The phonetic arms read sound codes, so they cannot take this list; their analyzers' stop filters drop the same forms instead: a dotted form as its one token, any other form word by word. `tests/test_legal_forms.py` requires every shipped `name-token` signal to drop its population's forms, and every phonetic arm's stop filter, found through the source mapping, to drop them too.
+
+  What the list does to the `name-token` score, with `<A>`, `<B>` and `<C>` standing for distinctive name words:
+
+  | Names compared                       | Before | After         |
+  | ------------------------------------ | ------ | ------------- |
+  | `<A> GmbH` vs `<B> GmbH`             | 0.42   | 0.0           |
+  | `<A> <B> S.r.l.` vs `<A> <C> S.r.l.` | 0.58   | 0.42          |
+  | `<A> GmbH` vs `<A> AG`               | 0.42   | 1.0           |
+  | `<A> S.r.l.` vs `<A> SRL`            | 0.42   | 1.0           |
+  | `GmbH` vs `<A> GmbH`                 | 0.75   | not evaluable |
+
+  The phonetic side, on GLEIF: `<A> <B> LLP` encoded as `[ALF, PT, LP]` before `LLP` joined the stop filter, and as `[ALF, PT]` after. [Adding a dataset](docs/adding-a-dataset.md#2d-keep-legal-forms-out-of-both-name-signals) explains how to write a new population's list. Each project README lists the forms its population drops.
+
 - **`ignore_values`** and **`max_shared_records`** — values that carry no evidence on a given field, and how many records may share an unknown value before it stops counting as identity. Both are keyed by field path with `"*"` as a default, because a value that is junk in one attribute is fine in another: `"0"` is not a VIN but is a real street number, and a phone tolerates more sharing than a VIN does.
 
   Every signal that scores a shared value `1.0` is asserting that the value picks out one thing in the world, and real data breaks that promise two different ways. Outright placeholders are the obvious half — the literal VIN `GGGG` on 158 carriers, `UNKNOWN` on 79, the phone `(000) 000-0000` on 664. The subtler half is values that are **entirely correct and still not identifying**: a permit-filing service, an insurance agency, or a corporate parent puts its own phone or email on every carrier it files for, so one address legitimately covers hundreds of unrelated carriers. Measured here: 200 email addresses sit on more than 20 carriers each, the largest on 755.
@@ -465,6 +479,34 @@ The address and shared-identifier signals still send a field's value whole. Ever
 
 **Guarded by:** `tests/test_signals.py` (`test_list_valued_name_field_seeds_one_clause_per_name`) for the name signals. Nothing guards the address or identifier signals against a list field.
 
+### 11. A literal `NA`, `N/A` or `NULL` loads as no value
+
+pandas' `read_csv` treats a whole cell equal to any of about twenty strings as missing — `NA`, `N/A`, `n/a`, `NULL`, `null` and `None` among them — and the loader used to accept that default for every project. Real data means some of them as values: GLEIF-Entities lost `ENTITY_STATUS` `NULL` on 9,133 records and Namibia's ISO country code `NA` on 109 legal and 103 headquarters addresses. Nothing errored and the document count matched the file, because a missing field is not a failed document.
+
+The loader now reads only a blank cell as missing (`keep_default_na=False, na_values=[""]`; the second argument matters, since the first alone loads blanks as `''`). Every other cell loads as written. A step whose placeholders should stay missing declares them in `index-config.json`:
+
+```json
+"na_values": {
+  "*": ["NA", "N/A"],
+  "LEGAL_STREET": ["N/A", "n/a"]
+}
+```
+
+Values are exact and case-sensitive, `"*"` applies to every column, and a column the CSV lacks fails the load rather than declaring nothing. Declare a value only where it is a placeholder, and do declare it there: the name and address signals do not read `ignore_values`, so a placeholder loaded as text makes unrelated records agree. That is why the shipped declarations look the way they do, measured on 2026-12-13:
+
+| Project        | Literal cells                                          | Declared missing                                                                                                      | Loads as written                                                            |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| DOT-Commercial | 673,688 across five steps                              | all, via `"*"`: each is a placeholder (`NA` as a DBA name on 433 carriers, `N/A` as a shipper on 164,250 inspections) | nothing; the load is unchanged                                              |
+| FDIC-Banks     | 1                                                      | `WEBADDR` `N/A`, which would otherwise become a shared `WEB_DOMAIN`                                                   | nothing; the load is unchanged                                              |
+| CMS-Providers  | 0 in hospitals; 426 in the two unswept clinician files | `N/A` middle names and address lines                                                                                  | provider first and last names                                               |
+| GLEIF-Entities | 27,585                                                 | street, city, postal and `OTHER_NAMES` placeholders                                                                   | `ENTITY_STATUS` `NULL`, `LEGAL_COUNTRY`/`HQ_COUNTRY` `NA`, one `LEGAL_NAME` |
+
+An index loaded before this change keeps the old behaviour until it is reloaded from the CSV with `index-populate`. A `_reindex` will not fix it: it copies each document's `_source` from the old index, missing values included.
+
+Before adding a dataset, count each column's cells holding one of pandas' default NA strings and decide, per column, whether each is a value or a placeholder.
+
+**Guarded by:** `tests/test_csv_literal_na.py` (literals load as written, blank stays missing, declared values are missing only in their column, a misspelled column is refused, and index-populate passes the declaration through).
+
 ## Framework code vs project-specific code
 
 The intent is that everything under the repository root is generic, and each project directory owns its own dataset specifics.
@@ -638,6 +680,8 @@ Framework-level. Dataset-specific items live in each project's README; GLEIF-Ent
 
 1. **`min_signals` counts evaluable evidence sources, not firing ones, and reads far stronger than it behaves.** A signal that was evaluated and scored 0.0 still contributes its evidence key, so a pair matching on **name alone** satisfies `min_signals: 2` as long as some second signal had data on both sides to compare. Measured on the CMS hospitals sweep: 2,581 of 3,627 pairs matched on nothing but the name, every one of them past a floor written to demand corroboration from a second source. The behaviour is documented on `ScoredPair.signals_present` and is defensible — "evaluated and disagreed" is real information — but no operator reading `min_signals: 2` in config would predict it. Either the guard should count firing sources, or the config key should be named for what it does.
 1. **Seeding on an address signal's token subfield takes a second, zero-weight signal.** `address` seeds on its `exact_subfield` only, so GLEIF-Entities' reappearance sweep retrieves on shared street words through `hq-street-seed`, a second `address` signal at weight 0 whose `exact_subfield` is `tokens`. It works only because seeding selects signals by type, and it reads as an unused weight that a tidy-up would delete, undoing a tuned retrieval gain. `test_hq_street_seed_retrieves_on_street_tokens_by_signal_type` now fails if either happens (hazard 9), but the workaround remains. A per-signal option naming the subfield to seed on would say what it means and let the workaround go.
+1. **The GLEIF bands below 0.95 are unread since legal forms stopped counting.** Names that differ only in their legal form (`GmbH` to `AG`, `S.r.l.` against `SRL`, a form one side omits) now score as a full name match, so the high bands filled up. In the 2026-12-13 full sweeps the 0.95 reading list went from 273 to 398 pairs on `lei-absorption`, 382 to 415 on `-de` and 140 to 143 on `-it`, and Italy's band at 0.70 and over from 8,566 to 13,508; nearly all of the additions are undeclared. The 0.95 reading lists were re-read the same day and the threshold holds: about half of each is still real (40% US, 45% DE, 53% IT, against 50%, 48% and 46% before; [`GLEIF-Entities/README.md`](GLEIF-Entities/README.md#re-read-after-legal-forms-stopped-counting)). What is unread is everything below it: the 0.90–0.95 interval, where a reviewer going past the threshold would read next, and the lower intervals where Italy grew most. Samples of both are drawn and kept with the re-read, unjudged.
+
 1. `signals[].detail` is specified in the chameleon matching design but was never implemented — `SignalContribution` has no such field. It was to carry human-readable evidence per signal (e.g. `"shared tokens: SM0, TRKN"`). `matched_on` covers the main triage path in the meantime.
 1. `parallel_bulk` still cannot retry a 429. Raising `enrich.coordinator_proxy.queue_capacity` removed the observed loss, but the client has no `max_retries` (only `streaming_bulk` does), so back-pressure remains permanent data loss rather than a delay. Any future dataset with more enrich processors, or a smaller VM, reopens this. A real fix is switching the populate phase to `streaming_bulk` with retry/backoff and accepting the lower throughput, or chunking the load so retries are cheap.
 1. Support multiple steps for the `--step` command line argument
@@ -646,6 +690,36 @@ Framework-level. Dataset-specific items live in each project's README; GLEIF-Ent
 1. Add support for target specific processors
 
 ### Closed work items
+
+1. **A shared legal form no longer counts as name evidence.** `name-token` compared `name_clean` tokens, which keep legal forms, so two unrelated companies sharing only `GmbH`, `LLC` or `S.r.l.` got name credit for it; on the GLEIF absorption sweeps it lifted pairs matching on an address alone from 0.243 to 0.28–0.34. Each `name-token` signal now drops its `legal_forms` from both names first (see the knob above), and the phonetic stop filters gained the forms they lacked. The scoring half was measured 2026-11-29 by replaying each sweep's own retrieval and scorer with and without the lists, top 10 per predecessor, tune half where the sweep has declared links. The replay without the lists reproduced the GLEIF pair indexes exactly. "Truth" is `declared: truth`.
+
+   | Sweep                                 | Pairs           | Added / dropped | Pairs ≥ 0.70  | Pairs ≥ 0.95 | Truth ≥ 0.35  | Truth ≥ 0.95 |
+   | ------------------------------------- | --------------- | --------------- | ------------- | ------------ | ------------- | ------------ |
+   | `lei-absorption`                      | 67,978 → 67,034 | 14,273 / 15,217 | 5,973 → 6,419 | 168 → 230    | 67 → 67       | 5 → 8        |
+   | `lei-absorption-de`                   | 53,394 → 50,698 | 11,348 / 14,044 | 4,543 → 4,372 | 212 → 209    | 444 → 423     | 39 → 35      |
+   | `lei-absorption-it`                   | 88,232 → 82,777 | 17,875 / 23,330 | 4,380 → 6,725 | 65 → 69      | 447 → 443     | 31 → 36      |
+   | `bank-absorption`                     | 72,772 → 72,769 | 2,791 / 2,794   | 1,426 → 1,446 | 73 → 75      | 1,352 → 1,353 | 64 → 65      |
+   | `bank-reappearance`                   | 5,280 → 5,296   | 50 / 34         | 424 → 428     | 155 → 158    | 493 → 493     | 152 → 155    |
+   | `chameleon-detection`, 1 in 20 sample | 6,173 → 5,777   | 543 / 939       | 53 → 52       | 7 → 7        | n/a           | n/a          |
+   | `hospital-duplicates`                 | 3,835 → 3,845   | 10 / 0          | 20 → 20       | 18 → 18      | n/a           | n/a          |
+
+   Scores move both ways. Dropping a form both names share can only lower their overlap, so a pair matching on a distinctive word and a legal form falls. A score can rise only when the names carried different forms, or one carried none: a conversion (`GmbH` to `AG`), `S.r.l.` against `SRL`, a form one side omits. Those pairs now score as a full name match, or the name becomes unevaluable when it was nothing but a form. The replay did not count each cause. The rises are where the high bands grow: Italy's undeclared pairs at 0.70 and over go from 4,133 to 6,471 against registered successions from 182 to 189, and the US reading list at 0.95 gains 59 undeclared pairs and 3 registered ones. The German sweep loses 21 registered successions at 0.35 (27 dropped, 6 added), either because a shared legal form had carried them over the floor or because risers pushed them out of the 10-pair limit; the replay did not separate the two.
+
+   **The stop filters took effect on 2026-12-13.** `carriers`, `entities`, `institutions` and `hospitals` were rebuilt by `_reindex` into new generations created from the current settings, with document counts and mappings unchanged and a new analysis fingerprint on each. All ten sweeps were then rerun. Tune-half figures against the replay above separate the two halves of the change. The replay's lists-only figure comes first, then the full rerun's:
+
+   | Sweep               | Pairs           | Pairs ≥ 0.70  | Pairs ≥ 0.95 | Truth ≥ 0.35  | Truth ≥ 0.95 |
+   | ------------------- | --------------- | ------------- | ------------ | ------------- | ------------ |
+   | `lei-absorption`    | 67,034 → 67,106 | 6,419 → 6,469 | 230 → 230    | 67 → 66       | 8 → 8        |
+   | `lei-absorption-de` | 50,698 → 50,673 | 4,372 → 4,454 | 209 → 220    | 423 → 422     | 35 → 39      |
+   | `lei-absorption-it` | 82,777 → 82,845 | 6,725 → 6,897 | 69 → 70      | 443 → 436     | 36 → 36      |
+   | `bank-absorption`   | 72,769 → 72,156 | 1,446 → 1,460 | 75 → 75      | 1,353 → 1,354 | 65 → 65      |
+   | `bank-reappearance` | 5,296 → 5,217   | 428 → 433     | 158 → 168    | 493 → 493     | 155 → 165    |
+
+   The stop filters add less than the scoring change did, and in the same direction. The largest phonetic gain is `bank-reappearance`'s reading list, with 10 more registered successions; which forms moved them was not counted. The GLEIF reappearance sweeps had no replay. Over the whole index their reading lists went from 21 to 38 pairs (US), 16 to 29 (DE) and 17 to 34 (IT), and registered successions in them from 0 / 6 / 0 to 1 / 8 / 1.
+
+   `hospital-duplicates` went from 3,835 to 3,855 pairs, with 20 at 0.70 and 18 at 0.95 as before. On `chameleon-detection`, compared with `scripts/compare_sweeps.py` against the 2026-11-09 sweep, pairs went from 128,907 to 121,608, pairs at 0.70 from 819 to 808 and the canary held at 11. That sweep predates other matching commits, so these totals mix their effect in with this one; the triage pairs below do not. `triage_bounded`, guarded as must-not-fall, went from 200 to 195. Six pairs left it and one joined. Each of the six had crossed 0.70 only because both names carried `LLC` or `INC` beside one shared word. Every other signal scored the same, and without that credit each now totals 0.689 to 0.699. That is the rule working, not a lost match, so the guard's expectation was left as it is and this paragraph records why it fired.
+
+   Figures elsewhere in this README and in the project READMEs predate this change. Each was measured on a sweep run before 2026-12-13.
 
 1. **A name signal that tolerates a typo now exists, and both shipped projects leave it off.** A `name-token` signal with `fuzzy_edits` counts two words equal within an Elasticsearch-style edit budget, judged on the shorter word, with each word matched at most once (`fuzzy_blended_overlap` in `matching/tokens.py`). `"AUTO"` allows no edits below 3 letters, one below 6 and two from 6 on; `"AUTO:low,high"` moves those thresholds. The synthetic measurement that opened this item favoured it: at a cut-off admitting 1% of look-alikes, fuzzy word matching kept 52.4% of edited carrier names and both phonetic encoders kept none. Real sweeps, compared by pair id with `scripts/compare_pair_ids.py`, did not:
 
