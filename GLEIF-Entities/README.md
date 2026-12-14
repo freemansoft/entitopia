@@ -492,8 +492,9 @@ distinctive name words:
 Dropping a shared form can only lower a pair's name score. Scores rose where
 the two names carried different forms, or one carried none, because the form
 no longer dilutes an identical name. That rise is why the reading lists grew
-in the 2026-12-13 sweeps (the top-level README's closed item has the figures),
-and why their precision is an open item there.
+in the 2026-12-13 sweeps (the top-level README's closed item has the figures).
+Their 0.95 interval was re-read the same day, and about half of it is still
+real ("Re-read after legal forms stopped counting").
 
 ## Phonetic encoders
 
@@ -1955,6 +1956,74 @@ from 0.90 to 0.95, at one row in ten.
 These are pairs, and one predecessor can give several (the predecessor counts
 are in brackets). Doubling for the tune half gives the whole population.
 
+### Re-read after legal forms stopped counting
+
+On 2026-12-13 the name signals stopped counting legal forms ("Legal forms in
+both name signals"). Names that differ only in their form now score as a full
+name match, and the 0.95+ interval grew. Its dated undeclared pairs in the
+report half went from 49 to 85 in the US, 82 to 99 in Germany and 26 to 30 in
+Italy. The interval was read again the same day, from that day's full sweeps
+(`lei-absorption*-pairs-2026.12.13-000001`), with the rubric and the
+conventions above: report half, `--declared none`, seed 42, 40 pairs per
+country and all 30 Italian ones.
+
+`sample_declared_bands.py` draws on fixed intervals that end at `0.9+`. A
+60-pair draw from that interval would have held about 20 US pairs at 0.95 and
+above. So the draw called the script's own functions (`read_pair_sources`,
+`select_half`, `sample_bands`) with the intervals `(0.9, 0.95)` and set the
+undated stratum aside (follow-up 9). Rows an earlier sample had judged kept
+their verdicts: 8 US, 16 German and 23 Italian. The draws and verdicts are in
+`data/review/*-2026.12.13.jsonl`, which git ignores.
+
+| Country | Undeclared pairs, Nov → Dec | Sample | `real` | `explained-missed` | `look-alike` | `real` share (interval) | Estimated `real` pairs | Before     |
+| ------- | --------------------------- | ------ | ------ | ------------------ | ------------ | ----------------------- | ---------------------- | ---------- |
+| US      | 49 → 85                     | 40     | 16     | 24                 | 0            | 40.0% (29.6%–51.3%)     | 34 (25–44)             | 24 (13–36) |
+| DE      | 82 → 99                     | 40     | 18     | 21                 | 1            | 45.0% (33.6%–56.9%)     | 45 (33–56)             | 40 (29–51) |
+| IT      | 26 → 30                     | 30     | 16     | 14                 | 0            | 53.3%                   | 16                     | 12         |
+
+The interval is computed as in the table above, and "Before" is that table's
+estimate for 0.95 and above.
+
+**The threshold holds.** The `real` share at 0.95 and above is 40% to 53%,
+against 46% to 50% before. The list is longer and yields about as well per
+row, so it holds more real successions: about 10 more in the US, 5 in Germany
+and 4 in Italy.
+
+**What the rows are,** with invented placeholders:
+
+- **`real`, a legal-form difference.** 13 of the 50 are names that differ only
+  in their legal form, the pairs the change exists to lift: `<ENTITY-A> Inc.`
+  to `<ENTITY-A> LLC` or `Co.`, an `L.P.` to an `LLC`, `<ENTITY-A>, LLP` to
+  `<ENTITY-A>`, a sole trader re-registered as an `S.R.L.`, a spelled-out
+  `società a responsabilità limitata` against `S.R.L.`, and a consortium
+  company against an `S.R.L.` or `S.p.A.` of its name. Six are American, seven
+  Italian, none German.
+- **`real`, the same name.** Most of the rest are again one name in one town
+  under two LEIs: all 18 German rows, 9 US and 7 Italian.
+- **`explained-missed`, US.** 18 of the 24 are numbered or parallel fund
+  vehicles of one sponsor, and 5 a holding against its subsidiary or parent.
+- **`explained-missed`, Germany.** 12 of the 21 are a `GmbH & Co. KG` paired
+  with its own `GmbH` or general partner, 5 a cooperative bank or company
+  paired with its own foundation (`<ENTITY-B> eG -> Stiftung der <ENTITY-B>`),
+  and the rest numbered vehicles and group companies.
+
+**Judgement calls**, which the estimates above follow as marked:
+
+- **German partnerships.** 11 rows pair a `GmbH & Co. KG` with a company of
+  its name at one address. They are `explained-missed`, as before. Read as
+  successions (_Anwachsung_), German `real` is 29 of 40 (72.5%, 60.8%–81.8%).
+- **A successor recorded elsewhere.** In 15 rows GLEIF records the
+  predecessor's successor as another entity, usually a parent or a merging
+  bank, never the candidate. Where a company of the same name carries on in
+  the same town, the row is `real`, as the earlier samples ruled; there are 5.
+- **Italy.** Two consortium companies paired with a company of their name, and
+  an `S.R.L.` paired with an older `S.P.A.` of its name, are `real`. Read as
+  related, Italian `real` is 13 of 30.
+
+**Not read:** the 0.90–0.95 interval drawn beside it (40, 40 and 22 pairs, in
+the same files), and the 15-per-interval draws of every sweep, which include
+the first samples of the German and Italian reappearance sweeps.
+
 ### Verdict
 
 **It works as a ranked review list, not as a detector.** In every country the
@@ -1967,7 +2036,8 @@ below 0.80 the rows are look-alikes.
   at 0.90 differs sixteen-fold between the US and Italy, but the undeclared
   `real` share at 0.95 and above is within four points in all three. The
   stopping point for a review list does not need tuning per country. Going on
-  to 0.90 pays only in the US.
+  to 0.90 pays only in the US. It still held after legal forms stopped
+  counting ("Re-read after legal forms stopped counting").
 - **The US and Germany yield alike; Italy yields less but reads best.** About
   42 likely real successions per half in the US, 43 in Germany and 14 in
   Italy. Italy has the fewest undeclared pairs to read because it already
@@ -2027,3 +2097,7 @@ below 0.80 the rows are look-alikes.
    the name-sharing registered links ("Recall against registered successors
    understates the sweeps") with each sweep's measurement, so a change that
    lowers it is seen and stopped. It is a figure to watch, not a target.
+9. **Any intervals in `sample_declared_bands.py`.** The script draws on
+   `DEFAULT_BANDS` only, so the 0.95 reading list cannot be sampled on its own
+   without calling its functions by hand ("Re-read after legal forms stopped
+   counting"). A `--bands` option would make that draw one command.
