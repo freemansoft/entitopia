@@ -125,6 +125,8 @@ NAME_VARIANT_LOCATION = "HQ_LOCAL"
     ("left", "right", "expected"),
     [
         ("ZORVEK Fund II", "ZORVEK Fund III", ["gleif-name-series"]),
+        # The US limited-partnership series: a lone `I` beside a dotted form.
+        ("ZORVEK Fund I, L.P.", "ZORVEK Fund II, L.P.", ["gleif-name-series"]),
         ("ZORVEK GmbH", "ZORVEK Holding GmbH", ["gleif-name-role-word"]),
         ("ZORVEK GmbH", "ZORVEK AG", []),
         ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", []),

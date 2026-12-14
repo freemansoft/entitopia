@@ -87,6 +87,26 @@ def test_legal_form_change_is_not_a_variant(a, b):
     assert labels(a, b) == []
 
 
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("ZORVEK Fund I, L.P.", "ZORVEK Fund II, L.P."),
+        ("ZORVEK V S.p.A.", "ZORVEK VI S.p.A."),
+        ("ZORVEK Fund A L.P.", "ZORVEK Fund B L.P."),
+    ],
+    ids=["roman-before-lp", "roman-before-spa", "letter-before-lp"],
+)
+def test_series_token_beside_a_dotted_legal_form_is_labelled(a, b):
+    """A one-character series token must not fuse into the dotted form after it.
+
+    Joining single letters once the dots were gone turned `Fund I, L.P.` into
+    `fund ilp` beside `fund ii lp`, so the commonest US fund-series shape went
+    unlabelled and a reader skipping labels was handed it as a possible
+    succession. The dotted form must fold to one word on its own first.
+    """
+    assert labels(a, b) == ["series"]
+
+
 def test_other_town_is_not_labelled():
     assert labels("ZORVEK GmbH", "ZORVEK Holding GmbH", city_b="Hamburg") == []
 

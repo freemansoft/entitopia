@@ -11,17 +11,26 @@ strings, and so a legal-form change can never be mistaken for a variant.
 import re
 import unicodedata
 
+# Single letters joined by dots (`l.p.`, `s.p.a`, `e.k.`), bounded by
+# non-letters so the tail of an ordinary word is never caught.
+_DOTTED_ABBREVIATION = re.compile(r"(?<![^\W\d_])[^\W\d_](?:\.[^\W\d_])+\.?(?![^\W\d_])")
+
 
 def fold_words(text: str) -> list[str]:
-    """Casefolded, accent-free words, with runs of single letters joined.
+    """Casefolded, accent-free words, with dotted forms and single-letter runs joined.
 
-    The join is load-bearing: a dotted legal form missing from the configured
-    list (`e.K.`) would otherwise split into single letters that a series
-    pattern strips as fund letters, and a legal-form change would be tagged
-    related. Only a lone letter (`Fund B`) survives as a one-letter word.
+    Both joins are load-bearing. A dotted legal form missing from the
+    configured list (`e.K.`) would otherwise split into single letters that a
+    series pattern strips as fund letters, and a legal-form change would be
+    labelled related. The dotted form is joined on its own dots first, because
+    joining single letters after the dots are gone also swallows a lone series
+    token beside it: `Fund I, L.P.` became `fund ilp` beside `fund ii lp`, and
+    the series went unlabelled. Spaced letters (`e K`) still join as a run.
+    Only a lone letter (`Fund B`) survives as a one-letter word.
     """
     decomposed = unicodedata.normalize("NFKD", str(text).casefold())
     plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    plain = _DOTTED_ABBREVIATION.sub(lambda m: m.group(0).replace(".", ""), plain)
     words = re.sub(r"\W+", " ", plain).split()
     joined: list[str] = []
     run: list[str] = []
