@@ -35,6 +35,9 @@
       "declared_by": {
         "type": "keyword"
       },
+      "labels": {
+        "type": "keyword"
+      },
       "predecessor": {
         "properties": {
           "entity_key": {

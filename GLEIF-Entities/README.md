@@ -763,6 +763,22 @@ See hazard 17.
     mapped, with every phase logging success ("Italian sweeps"). Guarded by
     `tests/test_mapping_target.py`: every shipped mapping file must name the
     index its step creates, and `index-map` refuses one that does not.
+23. **A rule that compares names, used as a tag, would hide successions.**
+    Two names that differ only by a series number or `Holding` mark related
+    companies, but they also mark mergers inside one group, and GLEIF
+    registers many of those as successions (see "Labels for related names").
+    Tagged `explains`, the unregistered ones would leave the reading list
+    while every phase logged success. A `name-variant` rule may only label: one
+    with role `truth` or `explains` is refused when the config loads, and a
+    label never changes a pair's tag. Guarded by `tests/test_name_variant_rule.py`
+    (`test_a_name_variant_rule_cannot_explain`,
+    `test_a_label_never_changes_the_tag`, and the cases a rule must not fire
+    on: a legal-form change, the same name, another address, no address) and
+    `tests/test_gleif_configs.py`
+    (`test_name_variant_rules_label_related_names_and_spare_legal_form_changes`).
+    The schema rejected these rules when they were first added, and no test
+    noticed, because only the DOT and CMS configs were validated;
+    `tests/test_config_schema_shipped.py` now validates every project's.
 
 ## Sweeps
 
@@ -811,6 +827,10 @@ because recall counts the targets a predecessor names itself
 `gleif-successor-tree` is GLEIF's `fdic-merger-tree`: two entities in one
 recorded chain or tree (A paired with C when A names B and B names C, or two
 entities absorbed into one successor) are explained, not found.
+
+Two more rules, `gleif-name-series` and `gleif-name-role-word`, have role
+`label`: they write a label on the pair and leave its tag alone. See "Labels
+for related names".
 
 ### Shared headquarters addresses
 
@@ -1748,8 +1768,8 @@ at most the tenth the cap cuts.
 
 ### Current pair indexes
 
-The pair indexes the figures above are read from, and the ones the aliases
-point at, all swept from `entities-2026.11.27-000002`:
+The pair indexes the figures above are read from, all swept from
+`entities-2026.11.27-000002`:
 `lei-absorption-it-pairs-2026.11.28-000001`,
 `lei-reappearance-it-pairs-2026.11.28-000001`,
 `lei-absorption-de-pairs-2026.11.28-000002`,
@@ -1760,6 +1780,17 @@ point at, all swept from `entities-2026.11.27-000002`:
 Country pair indexes swept before 2026-11-28 were mapped dynamically (hazard
 22); the correctly mapped re-runs match them key for key on both halves, so
 the German figures under "German sweeps" stand.
+
+Those figures predate the 2026-12-13 sweeps, run on
+`entities-2026.12.13-000001` after legal forms stopped counting ("Legal forms
+in both name signals"). Scores rose where two names differ only in their legal
+form, so the top intervals hold more pairs than the figures above say; the
+0.95 interval was read again ("Re-read after legal forms stopped counting").
+
+The aliases point at the 2026-12-14 re-sweeps,
+`lei-*-pairs-2026.12.14-000001`. They hold the same pairs as the 2026-12-13
+sweeps, with the same tags and scores, and add labels ("Labels for related
+names").
 
 ### Three countries: the truth share differs
 
@@ -2049,21 +2080,200 @@ below 0.80 the rows are look-alikes.
   records, but not evasion. Nothing in the samples looks like a business
   re-registering under a disguised name.
 - **The related rows are the larger product.** 127 of the 166 rows at 0.90 and
-  above are entities GLEIF records no relationship between: general partners,
-  sponsor vehicles, numbered fund series, holdings. That is a Level 2 gap
-  finding, not a succession finding (follow-up 1).
+  above are companies that plainly belong together but that GLEIF's
+  relationship records leave unlinked: a partnership and its general partner,
+  a sponsor's numbered funds, a company and its holding company. That shows
+  where GLEIF's relationship records are incomplete, not where a succession
+  went unrecorded. Two rules now label the commonest shapes (see "Labels for
+  related names").
 - **More countries only for absorption.** Each adds a
   reload and a sweep of about 0.15 s per predecessor; on these figures a
   country is worth it in proportion to how few of its successions GLEIF
   already records.
 
+## Labels for related names
+
+Most of the undeclared pairs at the top of the list are two companies that
+plainly belong together, though GLEIF records no relationship between them
+(see "The related rows are the larger product" under "Verdict"). Two rules
+now **label** the commonest shapes of these pairs, so a reader can count them,
+read only them or leave them out.
+
+### Tags and labels
+
+- A **tag** is the pair's `declared` value: `truth` (GLEIF records the
+  candidate as the predecessor's successor), `explains` (GLEIF records another
+  relationship between the two, such as a parent or a fund manager) or `none`
+  (GLEIF records nothing linking them). Only `none` pairs are read by hand.
+- A **label** is a note in the pair's `labels` list. It changes neither the tag
+  nor the score, and it is written on every pair it fits, whatever the tag.
+
+Both rules compare the two companies' names, and fire only when the two have
+the same headquarters (`HQ_LOCAL`: street and town, ignoring case and
+accents) and names that differ, but match once the rule's own words are
+removed:
+
+| Label                  | The names differ only by                                                                                                             | Invented example                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `gleif-name-series`    | a number, a Roman numeral, a single letter, or a number or compass word in English, German or Italian (`two`, `drei`, `nord`)        | `<FUND-A> II GmbH & Co. KG` and `<FUND-A> III GmbH & Co. KG` |
+| `gleif-name-role-word` | a word naming a company's role in a group: `Holding`, `Verwaltungs`, `Beteiligungs`, `Management`, `Group`, `Immobiliare` and others | `<NAME-A> GmbH` and `<NAME-A> Holding GmbH`                  |
+
+A legal form is never a difference. Two names that differ only by `GmbH` and
+`AG`, or `Inc.` and `LLC`, count as the same name, and the rules do not fire
+on a pair whose names are the same. That is where the real undeclared
+successions are: 37 of the 39 `real` rows under "How many undeclared
+successions" are one name, or one name under a new legal form, and so are 47
+of the 50 in the re-read. The word lists and the legal forms are in each
+absorption and reappearance step's `entity-match.json`, under
+`declared_links`. The legal forms there include every form the `name-token`
+signal ignores, and `tests/test_gleif_configs.py` fails if one is missing: a
+form the score ignores but the rules counted would make `<NAME-A> Stiftung`
+and `<NAME-A> GmbH` read as two different names.
+
+A spelled-out Italian form is listed whole (`societa consortile a
+responsabilita limitata`, `societa cooperativa per azioni`). Removing it in
+pieces would leave the preposition `a`, which the series rule reads as a fund
+letter, and two `real` Italian rows were labelled that way until the whole
+phrases were added. One case remains: in three Italian `none` pairs, scoring
+0.82 to 0.84, a name continues `... o in breve ...` ("or, for short") and the
+series rule reads that `o` as a fund letter. `O` is a real fund letter, so the
+rule keeps it.
+
+The town alone (`HQ_CITY`) would label 83 of the 127 related rows read by hand
+at 0.90 and above, against 76 for the street and town. On the tune half of the
+three absorption sweeps it would also label 4,705 undeclared pairs against
+3,929, and 112 registered successions against 69. Each registered succession
+labelled stands for unregistered ones of the same shape, which a reader
+skipping labels would miss, so the rules use `HQ_LOCAL`.
+
+### What the labels change
+
+**No pair, and no figure in this README.** All six sweeps were re-run on
+2026-12-14 from `entities-2026.12.13-000001`, the index the 2026-12-13 sweeps
+read. Each new pair index (`lei-absorption-pairs-2026.12.14-000001`, and so on
+for each step) holds exactly the pairs of that step's
+`*-pairs-2026.12.13-000001`, 853,603 in all, with the same tag, rule and score,
+and `measure_declared_links.py --half tune` gives identical output on both.
+
+**The hand-read rows.** Labels fall on related rows and on no `real` one, in
+both readings. The 2026-12-13 re-read of the 0.95 interval:
+
+| Country | `real` labelled | `explained-missed` labelled | `look-alike` labelled |
+| ------- | --------------- | --------------------------- | --------------------- |
+| US      | 0 of 16         | 16 of 24                    | none read             |
+| DE      | 0 of 18         | 5 of 21                     | 0 of 1                |
+| IT      | 0 of 16         | 10 of 14                    | none read             |
+
+Of the 166 rows at 0.90 and above read under "How many undeclared
+successions", the labels fall on 76 of the 127 related rows and on none of the
+39 `real` ones. Of the 51 related rows left unlabelled, 30 share an address but
+their names differ by more than a listed word, 9 are one name under two legal
+forms (which the rules leave alone on purpose, since that is also the shape of
+a real succession), and 12 are on another street or in another town. The
+German rows are the ones the rules reach least, for the same reason: in the
+re-read, 13 of the 16 German related rows left unlabelled are one name under
+two legal forms, such as a `GmbH & Co. KG` and a `GmbH` of its name.
+
+**The reading list.** Dated undeclared pairs, report half, absorption:
+
+| Country | 0.95+: all | 0.95+: unlabelled | 0.90+: all | 0.90+: unlabelled |
+| ------- | ---------- | ----------------- | ---------- | ----------------- |
+| US      | 85         | 52                | 249        | 139               |
+| DE      | 99         | 77                | 163        | 105               |
+| IT      | 30         | 20                | 52         | 33                |
+
+In the re-read, leaving out the labelled rows takes the sample from 110 rows
+to 79 and every `real` row stays. The `real` share goes from 40% to 67% in the
+US, 45% to 51% in Germany and 53% to 80% in Italy.
+
+**What a reader who skips labels misses.** The same name shapes mark mergers
+inside one group: a fund folded into its sibling fund, a company into its own
+holding company. GLEIF records many of these as successions, and they carry a
+label like any other pair. Registered successions (`truth` pairs) at 0.90 and
+above that carry a label:
+
+| Sweep                      | Tune half | Report half |
+| -------------------------- | --------- | ----------- |
+| US absorption              | 2 of 9    | 4 of 10     |
+| German absorption          | 17 of 64  | 17 of 63    |
+| Italian absorption         | 8 of 48   | 26 of 62    |
+| Reappearance, three sweeps | 1 of 9    | 3 of 10     |
+
+So a reader who skips labelled pairs also skips any unregistered merger of
+this kind: about a quarter of the German successions at the top of the list,
+and up to two in five of the Italian ones, judging by the registered ones. No
+`real` row read by hand was of this kind, but every row was read before the
+labels existed, with no reason to look for one. Skip labels to read the
+likeliest successions first; read the labelled pairs too before concluding a
+country has none left.
+
+**Labelled pairs per label,** tune half, by tag, counted as all pairs / 0.90
+and above / 0.95 and above. No pair carries both labels.
+
+| Sweep                | Label     | `truth`    | `explains`   | `none`           |
+| -------------------- | --------- | ---------- | ------------ | ---------------- |
+| US absorption        | series    | 1 / 0 / 0  | 44 / 1 / 0   | 2,366 / 207 / 65 |
+| US absorption        | role word | 2 / 2 / 2  | 1 / 0 / 0    | 52 / 35 / 19     |
+| German absorption    | series    | 29 / 9 / 2 | 114 / 10 / 0 | 945 / 103 / 25   |
+| German absorption    | role word | 18 / 8 / 3 | 5 / 5 / 0    | 89 / 56 / 24     |
+| Italian absorption   | series    | 4 / 1 / 1  | 47 / 0 / 0   | 452 / 15 / 4     |
+| Italian absorption   | role word | 15 / 7 / 2 | 7 / 4 / 2    | 25 / 20 / 5      |
+| US reappearance      | series    | 0 / 0 / 0  | 0 / 0 / 0    | 269 / 19 / 0     |
+| US reappearance      | role word | 0 / 0 / 0  | 0 / 0 / 0    | 3 / 1 / 1        |
+| German reappearance  | series    | 0 / 0 / 0  | 0 / 0 / 0    | 82 / 0 / 0       |
+| German reappearance  | role word | 1 / 1 / 1  | 1 / 0 / 0    | 4 / 2 / 0        |
+| Italian reappearance | series    | 0 / 0 / 0  | 0 / 0 / 0    | 74 / 3 / 1       |
+| Italian reappearance | role word | 0 / 0 / 0  | 0 / 0 / 0    | 2 / 2 / 0        |
+
+### Reading with and without labels
+
+`sample_declared_bands.py` draws as before unless told otherwise, so earlier
+samples can be drawn again exactly. Two options filter the draw, and each row
+written carries the pair's `labels`:
+
+```bash
+.venv/bin/python scripts/sample_declared_bands.py --project GLEIF-Entities \
+  --step lei-absorption-de --index lei-absorption-de-pairs-2026.12.14-000001 \
+  --per-band 60 --seed 42 --declared none --half report --skip-labeled \
+  --out GLEIF-Entities/data/review/lei-absorption-de-report-unlabelled.jsonl
+```
+
+`--skip-labeled` draws only pairs with no label, the likeliest successions
+first. `--label gleif-name-role-word` in its place draws only pairs carrying
+that label. The two options cannot be combined. In Elasticsearch, `labels` is a keyword
+field: `{"term": {"labels": "gleif-name-series"}}` finds the pairs carrying a
+label, and a `must_not` on `{"exists": {"field": "labels"}}` the pairs with
+none.
+
+### Rejected
+
+- **Tagging these pairs `explains`.** This was the first design. A tag takes a
+  pair off the reading list, and before re-sweeping, the rules were run over
+  the tune half to count the registered successions they would also fire on:
+  the figures in the table above, 17 of 64 in Germany against a limit of 2%.
+  A registered merger is safe, because `truth` outranks `explains`, but an
+  unregistered one would be hidden while every phase logged success. A
+  `name-variant` rule with any role but `label` is refused when the config
+  loads (hazard 23).
+- **A derived "name stem plus town" column, matched as a shared value.** A
+  value on one record cannot tell two identical names from two names that
+  differ by a role word, since both give the same stem, so it would label the
+  real successions. Fixing that needs the comparison of two names anyway,
+  plus a reload of 3.5 million entities.
+- **Writing labels into the existing pair indexes in place.** The indexes
+  would then disagree with what their configs produce, and the next re-sweep
+  would drop the labels without a word.
+
 ## Follow-ups
 
-1. **Unrecorded siblings.** Numbered vehicles of one sponsor fill the top
-   intervals of both sweeps and carry no GLEIF relationship. No `explains` rule
-   can catch them, because `DeclaredLinks` compares recorded fields; a name
-   stem shared at one headquarters would need a new rule kind. Measure it on
-   the tune half first, since it changes the truth share.
+1. **Related companies GLEIF does not link. Done.** Two companies at one
+   headquarters whose names differ only by a series number or a word such as
+   `Holding` now carry a label, which a reader can filter on; their tag is
+   unchanged, because the same name shapes mark registered mergers inside one
+   group. Results under "Labels for related names". The 51 related rows read by
+   hand that no label covers are left: 30 share an address under names that
+   differ by more than one listed word, and 9 are one name under two legal
+   forms, which the rules leave alone on purpose.
 2. **Foreign candidates in reappearance.** 42 of 45 look-alikes below 0.70 are
    registered outside the US. A country filter on candidates would remove them.
    The profile already counts the cost: 1,395 of 1,401 distinct successors are

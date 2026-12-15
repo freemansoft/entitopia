@@ -90,6 +90,9 @@ def _declared_paths(raw):
 
     for rule in (raw.get("declared_links") or {}).get("rules") or []:
         yield rule.get("field"), "declared_links rule {!r}".format(rule.get("name"))
+        yield rule.get("same_field"), "declared_links rule {!r} same_field".format(
+            rule.get("name")
+        )
 
     for signal_type, key, path in _signal_field_paths(raw):
         yield path, "signal {!r} {}".format(signal_type, key)

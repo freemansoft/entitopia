@@ -14,6 +14,12 @@ one had created that day's index and `index-map` found nothing to write to.
 The phase now refuses a mapping file whose index is not the one the step's
 `index-config.json` creates, and the shipped configs are checked here so a
 copied directory fails before it is run.
+
+The same dynamic mapping would type a pair's `labels` as `text`. The sampler
+filters labels in Python, so it would still work, but the README's
+`{"term": {"labels": ...}}` query would match nothing and every label count
+read from the cluster would be zero, the failure `tow_away` once had. Every
+step that declares a label rule must therefore pin `labels` as `keyword`.
 """
 
 from pathlib import Path
@@ -21,6 +27,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from matching.declared import LABEL_ROLE
 from phase_providers import phase_index_mappings
 from phase_providers.phase_index_mappings import PhaseIndexMappings
 from utils import file_utils
@@ -33,6 +40,31 @@ def _steps_with_both_files():
         mappings = config.with_name("index-mappings.json")
         if mappings.exists():
             yield pytest.param(config, mappings, id=f"{config.parts[-4]}/{config.parts[-2]}")
+
+
+def _steps_with_label_rules():
+    for match in sorted(_ROOT.glob("*/configuration/*/entity-match.json")):
+        block = getattr(file_utils.load_from_file(str(match)), "declared_links", None)
+        if block is not None and any(r.role == LABEL_ROLE for r in block.rules):
+            yield pytest.param(match, id=f"{match.parts[-4]}/{match.parts[-2]}")
+
+
+_LABEL_STEPS = list(_steps_with_label_rules())
+
+
+def test_some_step_declares_a_label_rule():
+    # Without this the pin below would pass vacuously if the configs were
+    # moved or the role renamed.
+    assert _LABEL_STEPS
+
+
+@pytest.mark.parametrize("entity_match", _LABEL_STEPS)
+def test_a_step_with_label_rules_maps_labels_as_keyword(entity_match):
+    mappings = entity_match.with_name("index-mappings.json")
+    assert mappings.exists(), "a step writing labels needs a pair mapping"
+    properties = file_utils.load_from_file(str(mappings)).mappings.properties
+    labels = getattr(properties, "labels", None)
+    assert labels is not None and labels.type == "keyword"
 
 
 @pytest.mark.parametrize("index_config, index_mappings", list(_steps_with_both_files()))

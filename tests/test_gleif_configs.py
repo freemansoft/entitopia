@@ -38,6 +38,9 @@ from types import SimpleNamespace
 import pytest
 
 from matching.candidates import CandidateFinder
+from matching.declared import DeclaredLinks
+from matching.documents import EntityDoc, ScoringContext
+from matching.name_variants import fold_words
 from matching.population import PopulationSelector
 from matching.signals import build_signal
 from utils import file_utils
@@ -111,6 +114,113 @@ def test_only_truth_rule_is_the_successor(step):
     # pair may still be a real succession, so precision must not count it as
     # a false match.
     assert block.complete_truth is False
+
+
+# Location key the name-variant rules read as "same place": street line and
+# town, which keeps most of the related rows the town alone catches while
+# labelling fewer unrelated pairs. Only this constant changes if that moves.
+NAME_VARIANT_LOCATION = "HQ_LOCAL"
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("ZORVEK Fund II", "ZORVEK Fund III", ["gleif-name-series"]),
+        # The US limited-partnership series: a lone `I` beside a dotted form.
+        ("ZORVEK Fund I, L.P.", "ZORVEK Fund II, L.P.", ["gleif-name-series"]),
+        ("ZORVEK GmbH", "ZORVEK Holding GmbH", ["gleif-name-role-word"]),
+        ("ZORVEK GmbH", "ZORVEK AG", []),
+        ("ZORVEK S.r.l. in liquidazione", "ZORVEK S.r.l.", []),
+        # Stiftung and Trust are legal forms, not role words: a swap between
+        # them and a company form is a re-registration and must stay unlabelled.
+        ("ZORVEK Stiftung", "ZORVEK GmbH", []),
+        ("ZORVEK Trust", "ZORVEK LLC", []),
+        # A spelled-out Italian form keeps its preposition `a` when only the
+        # words around it are listed, and the series rule then reads that `a`
+        # as a fund letter. Two registered-looking re-registrations in the
+        # 0.95 re-read were labelled this way before the whole phrases were
+        # listed.
+        (
+            "ZORVEK Societa Consortile a Responsabilita Limitata",
+            "ZORVEK S.r.l.",
+            [],
+        ),
+        ("ZORVEK Società consortile per azioni", "ZORVEK S.p.A.", []),
+        ("ZORVEK Società cooperativa a r.l.", "ZORVEK S.r.l.", []),
+        # Accepted deliberately: the names differ by a role word, whatever the
+        # legal forms do.
+        ("ZORVEK GmbH", "ZORVEK Holding AG", ["gleif-name-role-word"]),
+    ],
+)
+@pytest.mark.parametrize("step", SWEEPS)
+def test_name_variant_rules_label_related_names_and_spare_legal_form_changes(
+    step, left, right, expected
+):
+    """Guards the shipped name-variant word lists and their role.
+
+    The two rules label same-place pairs whose names differ only by a series
+    number or a role word, so a reader can choose to skip them. A legal-form
+    change (GmbH to AG, or dropping "in liquidazione") is how a company
+    re-registers after a restructuring, so it must stay unlabelled. A list
+    edit that put a legal form into a variant list, or that let an identical
+    name fire, would quietly label real successions as related. The rules
+    must also leave the tag alone: `explains` would take every such pair off
+    the reading list, group-internal mergers included, while every phase
+    logged success. Names are invented.
+    """
+    links = DeclaredLinks.from_config(_load(step))
+
+    def doc(key, name):
+        return EntityDoc(
+            key, {"LEGAL_NAME": name, NAME_VARIANT_LOCATION: "1 ZORVEKWEG ZORVEKSTADT"}
+        )
+
+    pred, cand = doc("K1", left), doc("K2", right)
+    assert links.labels(pred, cand, ScoringContext()) == expected
+    assert links.classify(pred, cand, ScoringContext()) == ("none", None)
+
+
+_ALL_STEPS = sorted(
+    path.parent.name
+    for path in (Path("GLEIF-Entities") / "configuration").glob("*/entity-match.json")
+)
+
+
+def _has_name_variant_rule(config):
+    block = getattr(config, "declared_links", None)
+    return block is not None and any(r.kind == "name-variant" for r in block.rules)
+
+
+def _folded(entries):
+    return {" ".join(fold_words(entry)) for entry in entries or []}
+
+
+@pytest.mark.parametrize("step", _ALL_STEPS)
+def test_label_legal_forms_cover_every_scorer_legal_form(step):
+    """Every legal form a name-token signal ignores, the label rules ignore too.
+
+    The scorer drops its `legal_forms` before comparing names, so `X Stiftung`
+    and `X GmbH` score as one name. If the label rules kept `stiftung` as a
+    word, the same two names would read to them as different names that
+    differ by a word, and a pure legal-form change, how a company
+    re-registers, could be labelled related and skipped by a reader. The two
+    lists are maintained in different places (each signal, and
+    `declared_links`), so one gaining an entry the other lacks is exactly
+    the drift this catches. Compared after the label rules' own folding, so
+    `S.r.l.` and `s r l` count as one form.
+    """
+    config = _load(step)
+    if not _has_name_variant_rule(config):
+        pytest.skip("{} has no name-variant rule".format(step))
+    labelled = _folded(getattr(config.declared_links, "legal_forms", None))
+    missing = set()
+    for signal_config in config.signals:
+        if signal_config.type == "name-token":
+            missing |= _folded(getattr(signal_config, "legal_forms", None)) - labelled
+    assert not missing, (
+        "legal forms the scorer ignores but declared_links.legal_forms does "
+        "not: {}".format(sorted(missing))
+    )
 
 
 @pytest.mark.parametrize("step", SWEEPS)
